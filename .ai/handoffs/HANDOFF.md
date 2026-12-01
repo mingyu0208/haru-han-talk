@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준)
+# 인수인계: 하루한톡! (2026-12-02 기준, 2단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -25,22 +25,40 @@
 |---|---|---|
 | 요구사항·설계 문서(00~04) | ✅ main에 merge됨 (PR #1) | 사용자 검토 |
 | 0. Figma 시안 9화면 | ✅ | 화면별 스크린샷 확인. 사진 자리는 그라디언트 자리표시자 |
-| **1. 기반 구성** | ✅ 구현 완료, **아직 main에 merge 안 됨** | 아래 3절 |
-| 2. 인증 | ⬜ 시작 안 함 | |
+| 1. 기반 구성 | ✅ main에 merge됨 (PR #2) | 아래 3절 |
+| **2. 인증** | ✅ 구현 완료, 브랜치 `feat/stage2-auth` push, **PR/merge 대기** | 아래 3절 |
 | 3~11단계 | ⬜ | `docs/04-plan.md` |
 
-### 1단계 브랜치
-- 브랜치 `feat/stage1-foundation`, 커밋 `aebee00` (이 인수인계 파일 커밋이 그 위에 추가됨)
-- PR은 **아직 만들지 않음** (이 클라우드 환경의 `gh` 토큰이 유효하지 않아 PR 생성 불가 → 사용자가 직접 생성)
-- PR 생성 링크: https://github.com/mingyu0208/haru-han-talk/pull/new/feat/stage1-foundation
+### 2단계 브랜치
+- 브랜치 `feat/stage2-auth` (main `c1f76d0`에서 분기)
+- PR은 사용자가 직접 생성: https://github.com/mingyu0208/haru-han-talk/pull/new/feat/stage2-auth
 
-## 3. 검증 결과 (이번 세션에서 직접 실행한 것)
+## 3. 검증 결과 (직접 실행한 것)
+
+### 2단계 (2026-12-02, 사용자 Windows 11 PC + Docker Desktop 29.10.1)
+- `uv run pytest` (실제 PostgreSQL 연결) → **69 passed** (단위 38 + DB 통합 31)
+- 변이 확인: 가족 폐기·분당 제한·토큰 교체·CSRF 검사를 일부러 망가뜨리면 해당 테스트가 실패함
+- `./scripts/smoke-stage1.sh` → 16/16, `./scripts/smoke-stage2.sh` → **11/11** (nginx → 실제 Redis/DB 경로, XFF 위조 포함)
+- `ruff check`, `ruff format --check` 통과
+- DB 통합 테스트 실행법: DB 포트를 잠깐 여는 오버라이드 파일(커밋 금지)로 db만 띄운 뒤
+
+  ```bash
+  # <임시>/db-port.yml:  services: { db: { ports: ["127.0.0.1:55432:5432"] } }
+  docker compose -f docker-compose.yml -f <임시>/db-port.yml up -d --wait db
+  set -a; . ./.env; set +a; cd backend
+  TEST_DATABASE_URL="postgresql+psycopg://haru_app:${DB_APP_PASSWORD}@127.0.0.1:55432/haru" \
+  TEST_MIGRATION_DATABASE_URL="postgresql+psycopg://haru_owner:${DB_OWNER_PASSWORD}@127.0.0.1:55432/haru" \
+  uv run pytest
+  ```
+  둘 중 하나라도 없으면 DB 테스트 31개는 skip(사유 출력)된다. smoke-stage1 실행 전에는 오버라이드 없이 다시 `up`해야 "포트는 nginx 하나뿐" 검사가 통과한다.
+
+### 1단계
 
 - `cd backend && uv run pytest` → **17 passed** (2026-12-02)
 - `uv run ruff check . && uv run ruff format --check .` → 통과
 - `./scripts/smoke-stage1.sh` → **16/16 통과** (깨끗한 볼륨에서 `docker compose down -v` 후 재실행)
 - 수동 확인: Redis 중지 시 `/api/v1/health/ready` → 503, 재시작 후 200
-- **검증 안 됨**: 사용자 PC(Windows/Mac)에서의 실행. Linux 클라우드 컨테이너에서만 확인함.
+- 2026-12-02 사용자 Windows PC에서도 smoke-stage1 16/16 확인(5절의 줄바꿈 문제 수정 후)
 
 ## 4. 이번 세션의 결정과 이유 (뒤집지 말 것)
 
@@ -58,8 +76,21 @@
 | 보안 헤더는 백엔드 미들웨어가 붙이고, 500도 미들웨어 안에서 처리 | 테스트로 "500 응답에 보안 헤더 누락" 결함을 발견해 수정함 |
 | nginx는 `/api/`에 헤더를 추가하지 않음 | 헤더 중복 방지 |
 | 업로드 한도: 5장, 장당 10MB, nginx 55MB | 요구사항 Q6 |
+| 로그인 rate limit 키 = 아이디(소문자)+IP | 아이디 단독 키는 남이 일부러 실패해 계정을 막는 DoS에 악용됨 |
+| rate limit은 Redis 장애 시 503(fail closed) | 장애 중 무제한 대입 허용 방지 |
+| 리프레시 재사용 탐지 시 그 가족(로그인 1회분)만 폐기, 다른 기기 세션은 유지 | 피해 범위를 탈취된 세션으로 한정 |
+| 클라이언트 IP는 `request.client.host`(uvicorn `--proxy-headers`)만 사용 | 앱이 XFF를 직접 파싱하면 위조 여지 |
+| `.gitattributes`로 `*.sh`, `*.conf`, Dockerfile은 LF 고정 | Windows git이 CRLF로 바꿔 DB 초기화 스크립트가 컨테이너에서 실행 실패(`/bin/sh^M`)한 것을 발견 |
 
-## 5. 환경 주의사항 (클라우드 세션에서 다시 겪을 것)
+## 5. 환경 주의사항
+
+### 사용자 Windows PC (2026-12-02 설정 완료)
+- 저장소: `C:\Users\user\Documents\repos\haru-han-talk`
+- Docker Desktop 설치됨(WSL2 + 가상 머신 플랫폼 활성화, 재부팅 완료). `docker.exe`가 Git Bash PATH에 없음 →
+  `export PATH="/c/Users/user/AppData/Local/Programs/DockerDesktop/resources/bin:$PATH"`
+- `python3`는 Microsoft Store 별칭이라 `init-env.sh`가 동작하지 않을 수 있음. `.env`는 이미 생성되어 있음(venv의 python으로 같은 로직 실행)
+
+### 클라우드 세션
 
 1. **Docker 데몬이 꺼져 있다.** 시작: `(nohup dockerd > /tmp/dockerd.log 2>&1 &)` 후 `docker ps`로 확인.
 2. **docker build가 PyPI에 TLS 오류로 실패한다**(에이전트 프록시). 저장소 파일은 건드리지 말고, 스크래치패드에 아래 오버라이드를 만들어 `COMPOSE_FILE`로 지정한다. Dockerfile은 이미 선택적 `extra_ca` 빌드 시크릿을 지원한다.
@@ -89,29 +120,16 @@
 
 - 저장소 S3 계정 권한에 Admin 포함 → 4단계에서 버킷 생성 후 축소 검토
 - 컨테이너 이미지 취약점 스캔 없음 → 11단계
-- `X-Forwarded-For` 위조 방지는 nginx 설정만 있고 테스트 없음 → 2단계 rate limit 테스트에서 검증
+- 2단계 남은 위험은 `SECURITY.md` "2단계에서 남은 위험" 표 참고
 - Figma 사진 자리표시자를 실제 이미지로 바꿀지 사용자 결정 대기(Figma AI 크레딧 사용)
 - 사용자가 PC 터미널에서 이어가려 함: `claude --teleport` 안내 완료. PC 운영체제 미확인
 
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
-1. 상태 재확인:
-
-   ```bash
-   git fetch origin && git log --oneline -5 origin/main && git branch -r
-   ```
-
-   - `origin/main`에 1단계(`feat: 1단계 기반 구성`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge를 요청한다(방법은 이미 알고 있음).
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage2-auth`
-
-2. **2단계 인증 구현** (`docs/04-plan.md` 2단계 행, `docs/03-api.md` 1절, `docs/02-erd.md`의 users·refresh_tokens)
-   - 마이그레이션 `0002`: `app.users`, `app.refresh_tokens` (ERD 제약 그대로)
-   - argon2id(`argon2-cffi`), JWT 액세스 15분(`PyJWT`), 리프레시 14일: httpOnly·Secure·SameSite=Strict 쿠키, Path `/api/v1/auth`, DB에는 SHA-256 해시만, 재발급마다 교체, **재사용 탐지 시 family 전체 폐기**
-   - `/auth/refresh`는 `X-Requested-With` 헤더 필수(CSRF)
-   - Redis rate limit: 로그인 아이디+IP 분당 5회·시간당 20회, 가입 IP 시간당 5회 → 429
-   - 로그인 실패 응답 통일(`INVALID_CREDENTIALS`), 존재하지 않는 아이디도 해시 비교 시간 맞추기(타이밍 공격)
-   - 테스트 먼저(TDD): 계획표의 완료 기준 5개 + X-Forwarded-For 위조로 rate limit 우회 불가
-   - `SECURITY.md`에 2단계 표 추가, `smoke` 스크립트에 인증 항목 추가 검토
+1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
+   - `origin/main`에 2단계(`feat: 2단계 인증`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
+   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage3-<이름>`
+2. **3단계** 구현: `docs/04-plan.md`의 3단계 행을 읽고 같은 방식(테스트 먼저, SECURITY.md 표 추가, smoke 스크립트)으로 진행.
 
 ## 8. Skills Review (이번 세션)
 
@@ -120,3 +138,5 @@
 - ⚠️ git: 기본 브랜치 직접 커밋 대신 브랜치+PR 사용. 단, PR 생성을 사용자 손에 의존(`gh` 토큰 문제)
 - ⚠️ 환경: 프록시 때문에 Docker 빌드 우회 설정이 필요 → 5절에 기록
 - ⚠️ 사실 확인: MinIO 중단 정보는 블로그·커뮤니티 출처(공식 공지 직접 확인은 못 함)
+- (2단계) ✅ TDD: DB 테스트를 실제 DB에서 처음 돌렸을 때 바로 통과해서, 변이 테스트로 테스트가 결함을 잡는지 별도 확인
+- (2단계) ✅ 이식성: Windows에서 CRLF 문제를 발견해 `.gitattributes`로 근본 수정

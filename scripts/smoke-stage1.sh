@@ -18,8 +18,8 @@ BASE=http://127.0.0.1:8080
 echo "1) 동작"
 check "GET /api/v1/health → 200"        "curl -fsS $BASE/api/v1/health"
 check "GET /api/v1/health/ready → 200 (DB·Redis·저장소 연결)" "curl -fsS $BASE/api/v1/health/ready"
-check "마이그레이션 완료(app.alembic_version=0001)" \
-  "docker compose exec -T db psql -U postgres -d haru -tAc 'select version_num from app.alembic_version' | grep -qx 0001"
+check "마이그레이션 완료(DB가 최신 버전 head)" \
+  "docker compose run --rm -T migrate alembic current 2>/dev/null | grep -q '(head)'"
 
 echo "2) 네트워크 노출"
 check "외부(호스트)에 열린 포트는 nginx 8080 하나뿐" \

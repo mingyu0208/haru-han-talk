@@ -1,7 +1,18 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import fakeredis
 import pytest
+import redis
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.db import make_session_factory
 from app.factory import create_app
 
 # 아무것도 떠 있지 않은 포트(1)를 가리킨다 → 실제 연결 시도는 즉시 실패한다.
@@ -35,3 +46,76 @@ def settings() -> Settings:
 def client(settings) -> TestClient:
     ok = lambda: True  # noqa: E731
     return make_client(settings, {"database": ok, "redis": ok, "storage": ok})
+
+
+# ---------- DB 통합 테스트 ----------
+# 실제 PostgreSQL이 필요하다. 운영과 같은 계정 분리를 쓴다.
+#   TEST_MIGRATION_DATABASE_URL : haru_owner (마이그레이션 실행)
+#   TEST_DATABASE_URL           : haru_app   (앱 실행, DML만 가능)
+# 둘 중 하나라도 없으면 db 표시 테스트는 건너뛴다(skip 사유가 출력된다).
+# Redis는 fakeredis로 대체한다(실제 Redis 동작은 smoke 스크립트에서 확인).
+
+DB_URL = os.environ.get("TEST_DATABASE_URL")
+MIGRATION_URL = os.environ.get("TEST_MIGRATION_DATABASE_URL")
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def migrated_db() -> str:
+    if not (DB_URL and MIGRATION_URL):
+        pytest.skip("TEST_DATABASE_URL / TEST_MIGRATION_DATABASE_URL 미설정: DB 테스트 건너뜀")
+    cfg = AlembicConfig(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    old = os.environ.get("MIGRATION_DATABASE_URL")
+    os.environ["MIGRATION_DATABASE_URL"] = MIGRATION_URL
+    try:
+        alembic_command.upgrade(cfg, "head")
+    finally:
+        if old is None:
+            os.environ.pop("MIGRATION_DATABASE_URL", None)
+        else:
+            os.environ["MIGRATION_DATABASE_URL"] = old
+    return DB_URL
+
+
+@pytest.fixture
+def db(migrated_db) -> Iterator[Session]:
+    """앱과 같은 haru_app 계정 세션. 테스트 전후로 데이터를 비운다.
+
+    haru_app에는 TRUNCATE 권한이 없으므로 DELETE를 쓴다.
+    """
+    session = make_session_factory(migrated_db)()
+
+    def wipe() -> None:
+        session.rollback()
+        session.execute(text("DELETE FROM app.refresh_tokens"))
+        session.execute(text("DELETE FROM app.users"))
+        session.commit()
+
+    wipe()
+    yield session
+    wipe()
+    session.close()
+
+
+@pytest.fixture
+def fake_redis() -> fakeredis.FakeRedis:
+    return fakeredis.FakeRedis()
+
+
+def _auth_client(db_url: str, redis_client) -> TestClient:
+    app = create_app(make_settings(database_url=db_url))
+    app.state.redis = redis_client
+    # Secure 쿠키를 주고받으려면 https 주소여야 한다.
+    return TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+
+
+@pytest.fixture
+def auth_client(db, migrated_db, fake_redis) -> TestClient:
+    return _auth_client(migrated_db, fake_redis)
+
+
+@pytest.fixture
+def auth_client_redis_down(db, migrated_db) -> TestClient:
+    down = redis.Redis(host="127.0.0.1", port=1, socket_connect_timeout=0.2)
+    return _auth_client(migrated_db, down)
