@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준, 2단계 완료 시점)
+# 인수인계: 하루한톡! (2026-12-02 기준, 3단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -26,31 +26,39 @@
 | 요구사항·설계 문서(00~04) | ✅ main에 merge됨 (PR #1) | 사용자 검토 |
 | 0. Figma 시안 9화면 | ✅ | 화면별 스크린샷 확인. 사진 자리는 그라디언트 자리표시자 |
 | 1. 기반 구성 | ✅ main에 merge됨 (PR #2) | 아래 3절 |
-| **2. 인증** | ✅ 구현 완료, 브랜치 `feat/stage2-auth` push, **PR/merge 대기** | 아래 3절 |
-| 3~11단계 | ⬜ | `docs/04-plan.md` |
+| 2. 인증 | ✅ main에 merge됨 (PR #3) | 아래 3절 |
+| **3. 카테고리** | ✅ 구현 완료 (PR은 Claude가 생성·merge) | 아래 3절 |
+| 4~11단계 | ⬜ | `docs/04-plan.md` |
 
-### 2단계 브랜치
-- 브랜치 `feat/stage2-auth` (main `c1f76d0`에서 분기)
-- PR은 사용자가 직접 생성: https://github.com/mingyu0208/haru-han-talk/pull/new/feat/stage2-auth
+### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
+- 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
+- push: git (이 PC에 mingyu0208 로그인 저장됨). PR·merge: GitHub 커넥터(mingyu0208 계정).
+- 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 3단계 (2026-12-02)
+- `uv run pytest` (haru_test) → **93 passed** (카테고리 22개 추가, 마이그레이션 백필 테스트 포함)
+- 변이 확인: 주인 검사·미분류 보호·미분류 이동·50개 제한 제거 시 각각 테스트 실패
+- smoke-stage1 16/16, stage2 11/11, **stage3 6/6**
+- 마이그레이션 0003에서 `photos`·`photo_categories`도 ERD대로 생성(카테고리 삭제 규칙 검증에 필요). 4단계는 이 테이블을 쓴다.
 
 ### 2단계 (2026-12-02, 사용자 Windows 11 PC + Docker Desktop 29.10.1)
 - `uv run pytest` (실제 PostgreSQL 연결) → **71 passed** (단위 38 + DB 통합 33)
 - 변이 확인: 가족 폐기·분당 제한·토큰 교체·CSRF 검사를 일부러 망가뜨리면 해당 테스트가 실패함
 - `./scripts/smoke-stage1.sh` → 16/16, `./scripts/smoke-stage2.sh` → **11/11** (nginx → 실제 Redis/DB 경로, XFF 위조 포함)
 - `ruff check`, `ruff format --check` 통과
-- DB 통합 테스트 실행법: DB 포트를 잠깐 여는 오버라이드 파일(커밋 금지)로 db만 띄운 뒤
+- DB 통합 테스트 실행법 (**테스트 DB는 `haru_test`**, 개발 DB `haru`를 가리키면 conftest가 실행을 거부함). DB 포트를 잠깐 여는 오버라이드 파일(커밋 금지)로 db만 띄우고 `./scripts/create-test-db.sh`(최초 1회, 볼륨을 지웠으면 다시) 실행 후
 
   ```bash
   # <임시>/db-port.yml:  services: { db: { ports: ["127.0.0.1:55432:5432"] } }
   docker compose -f docker-compose.yml -f <임시>/db-port.yml up -d --wait db
   set -a; . ./.env; set +a; cd backend
-  TEST_DATABASE_URL="postgresql+psycopg://haru_app:${DB_APP_PASSWORD}@127.0.0.1:55432/haru" \
-  TEST_MIGRATION_DATABASE_URL="postgresql+psycopg://haru_owner:${DB_OWNER_PASSWORD}@127.0.0.1:55432/haru" \
+  TEST_DATABASE_URL="postgresql+psycopg://haru_app:${DB_APP_PASSWORD}@127.0.0.1:55432/haru_test" \
+  TEST_MIGRATION_DATABASE_URL="postgresql+psycopg://haru_owner:${DB_OWNER_PASSWORD}@127.0.0.1:55432/haru_test" \
   uv run pytest
   ```
-  둘 중 하나라도 없으면 DB 테스트 33개는 skip(사유 출력)된다. smoke-stage1 실행 전에는 오버라이드 없이 다시 `up`해야 "포트는 nginx 하나뿐" 검사가 통과한다.
+  둘 중 하나라도 없으면 DB 테스트는 skip(사유 출력)된다. smoke-stage1 실행 전에는 오버라이드 없이 다시 `up`해야 "포트는 nginx 하나뿐" 검사가 통과한다.
 
 ### 1단계
 
@@ -80,6 +88,8 @@
 | rate limit은 Redis 장애 시 503(fail closed) | 장애 중 무제한 대입 허용 방지 |
 | 리프레시 재사용 탐지 시 그 가족(로그인 1회분)만 폐기, 다른 기기 세션은 유지 | 피해 범위를 탈취된 세션으로 한정 |
 | 클라이언트 IP는 `request.client.host`(uvicorn `--proxy-headers`)만 사용 | 앱이 XFF를 직접 파싱하면 위조 여지 |
+| 카테고리: 남의 것·없는 것 모두 404, 미분류 변경·삭제 400, 50개 제한, 이름 NFC 정규화 | 존재 여부 숨김, 눈속임 이름 방지 |
+| 테스트 DB 분리(`haru_test`) + 이름 검사 | 테스트가 개발 DB 데이터를 지우던 문제를 3단계에서 발견 |
 | `.gitattributes`로 `*.sh`, `*.conf`, Dockerfile은 LF 고정 | Windows git이 CRLF로 바꿔 DB 초기화 스크립트가 컨테이너에서 실행 실패(`/bin/sh^M`)한 것을 발견 |
 
 ## 5. 환경 주의사항
@@ -127,9 +137,9 @@
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
-   - `origin/main`에 2단계(`feat: 2단계 인증`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage3-<이름>`
-2. **3단계** 구현: `docs/04-plan.md`의 3단계 행을 읽고 같은 방식(테스트 먼저, SECURITY.md 표 추가, smoke 스크립트)으로 진행.
+   - `origin/main`에 3단계(`feat: 3단계 카테고리`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
+   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage4-upload`
+2. **4단계(업로드 파이프라인)** 구현: `docs/04-plan.md` 4단계 행, `docs/03-api.md` 4절. `photos` 테이블은 0003에 이미 있음. 같은 방식(테스트 먼저, 변이 확인, SECURITY.md 표, smoke 스크립트, PR·merge)으로 진행.
 
 ## 8. Skills Review (이번 세션)
 

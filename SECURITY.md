@@ -76,6 +76,20 @@
 | 같은 공유 IP 사용자가 많으면 IP 제한(분당 30회)에 함께 걸릴 수 있음 | 사용 규모가 작아 넉넉한 값으로 시작 | 실제 사용 로그를 보고 조정 |
 | 실제 브라우저에서 쿠키 동작 미확인 | 프론트엔드가 아직 없음 | 10단계에서 확인 |
 
+## 3단계: 카테고리
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 3-1 | 남의 카테고리 id로 수정·삭제(IDOR) | 조회 조건에 항상 `owner_id = 나`. 남의 것과 없는 것을 같은 `404 CATEGORY_NOT_FOUND`로 응답(존재 여부 숨김). 목록에도 내 것만 | `test_others_category_is_invisible_and_404`, `smoke-stage3.sh` |
+| 3-2 | 남의 카테고리를 내 사진에 붙이기(IDOR) | `photo_categories`의 복합 FK `(photo_id, owner_id)`·`(category_id, owner_id)` → 사진과 카테고리 주인이 다르면 **DB가 거부**(앱 버그가 있어도) | `test_db_rejects_linking_others_category_to_my_photo` |
+| 3-3 | 미분류 삭제로 사진이 카테고리 없이 남음 | 미분류(`is_system`)는 변경·삭제 400. DB 부분 UNIQUE 인덱스로 사용자당 시스템 카테고리 정확히 1개 | `test_system_category_cannot_be_deleted_or_renamed`, `test_db_allows_only_one_system_category_per_user` |
+| 3-4 | 카테고리 삭제 중 사진이 어느 카테고리에도 속하지 않게 됨 | 다른 카테고리가 없는 사진을 미분류에 연결하고 삭제하는 것을 한 트랜잭션으로, 대상 행은 `FOR UPDATE` 잠금 | `test_delete_moves_orphan_photos_to_uncategorized` |
+| 3-5 | 카테고리 무한 생성으로 자원 고갈 | 사용자당 50개. 사용자 행 잠금으로 동시 요청에도 초과 불가 | `test_max_50_categories` |
+| 3-6 | 눈속임 이름(보이지 않는 문자, 한글 분해형으로 같은 이름 중복), 줄바꿈으로 화면·로그 깨뜨리기 | NFC 정규화 후 중복 검사, 제어·서식 문자 거부, DB에도 `[[:cntrl:]]` 금지 CHECK | `test_invalid_names_422`, `test_duplicate_name_409_including_unicode_normalization` |
+| 3-7 | 테스트가 개발·운영 DB의 데이터를 지움 | 테스트 전용 DB `haru_test` 분리. DB 이름이 `_test`로 끝나지 않으면 테스트 실행 자체를 거부 | 개발 DB 주소로 실행 시 거부되는 것 확인(2026-12-02) |
+
+테스트가 결함을 잡는지 확인: 주인 검사·미분류 보호·미분류 이동·50개 제한을 각각 일부러 제거하면 해당 테스트가 실패함(2026-12-02).
+
 ## AI 공급자 (5단계 예정)
 
 - 선택: Gemini API 무료 등급
