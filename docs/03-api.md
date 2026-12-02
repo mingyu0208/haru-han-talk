@@ -112,7 +112,7 @@
 |---|---|---|---|
 | GET | `/users/{handle}/calendar?month=2026-12&category_id=` | 월간 달력 | 🔒 결과는 `can_view`인 사진만 |
 | GET | `/users/{handle}/days/{date}` | 날짜 상세 (사진 목록·라벨·카테고리·메모·좋아요 수·댓글 수) | 🔒 동일 |
-| GET | `/users/{handle}/photos?cursor=` | 사진 목록 탭 | 🔒 동일 |
+| GET | `/users/{handle}/photos?cursor=&limit=20` | 사진 목록 탭 (최근 올린 순, limit 최대 50, 응답의 `next_cursor`로 다음 페이지) | 🔒 동일 |
 
 - 내 달력도 `/users/{내handle}/calendar`를 쓴다. 서버는 handle이 무엇이든 **토큰의 사용자 기준으로** 볼 수 있는 사진만 거른다. 그래서 handle을 바꿔도 권한 밖 사진은 절대 나오지 않는다.
 
@@ -122,7 +122,7 @@
   "days": [ { "date": "2026-12-01", "cover_thumb_url": "...", "count": 3 } ] }
 // 화면에서 count > 1 이면 "+{count-1}" 표시. 대표 사진 = 그날 가장 최근 올린 사진
 // month 형식 YYYY-MM(아니면 422). 없는·탈퇴한 handle → 404 USER_NOT_FOUND
-// 6단계 현재: 남에게는 게시된 전체 공개만 보임(친구 공개는 7단계에서 팔로우와 함께)
+// 볼 수 있는 사진(app/authz.py): 주인=전부, 친구(주인이 수락한 팔로워)=public·followers, 그 밖=public, 차단=없음
 // GET /users/{handle}/days/{date} → { date, photos: [ {id,label,memo,visibility,categories:[{id,name}],image_url,thumb_url} ] }
 // 좋아요·댓글 수는 8단계, 사진 목록 탭(커서)은 7단계에서 추가
 ```
@@ -154,6 +154,12 @@
 | POST | `/users/{handle}/block` | 차단 (양방향 팔로우 해제) | 🔒 |
 | DELETE | `/users/{handle}/block` | 차단 해제 | 🔒 |
 | GET | `/me/blocks` | 차단 목록 | 🔒 |
+
+- 차단 관계(어느 방향이든)면 상대의 프로필·달력·사진·검색·팔로우가 모두 **404 USER_NOT_FOUND**(없는 사용자와 같음).
+- 차단 해제는 차단한 사람만. 차단하면 양방향 팔로우·요청이 모두 삭제된다.
+- 팔로우 요청은 멱등(이미 있으면 현재 상태 반환). 자기 자신 팔로우·차단은 400.
+- 수락·거절은 요청 받은 사람만(남의 요청 id는 404 REQUEST_NOT_FOUND).
+- 목록(받은 요청·팔로잉·팔로워·차단)은 현재 최대 500명까지 한 번에 반환(커서는 사용자 증가 시 추가).
 
 ## 8. 피드·알림
 
