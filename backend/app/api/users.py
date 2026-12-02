@@ -4,10 +4,9 @@ handle이 누구든 결과는 항상 "토큰의 사용자가 볼 수 있는 사�
 차단 관계(어느 방향이든)면 상대는 없는 사용자처럼 404로 보인다.
 """
 
-import base64
 import calendar as cal
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -19,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.authz import blocked_between, visible_photos
+from app.core.cursor import decode_cursor, encode_cursor
 from app.core.errors import AppError
 from app.models import Block, Category, Comment, Friendship, Like, Photo, PhotoCategory, User
 from app.notify import notify
@@ -222,7 +222,9 @@ def block(
     db: Session = Depends(get_db),
 ):
     target = _quiet_target(db, handle, viewer, request)
-    if target is None:
+    # 없는 사용자, 또는 이미 나를 차단한 사용자면 아무것도 기록하지 않는다.
+    # (기록하면 내 차단 목록에 상대가 나타나 존재를 확인하는 통로가 된다)
+    if target is None or db.get(Block, (target, viewer.id)) is not None:
         return Response(status_code=204)
     # 양방향 팔로우·요청을 모두 끊고 차단 기록(한 트랜잭션)
     db.execute(
@@ -272,19 +274,6 @@ class PhotoPage(BaseModel):
     next_cursor: str | None
 
 
-def _encode_cursor(created_at: datetime, pid: uuid.UUID) -> str:
-    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{pid}".encode()).decode()
-
-
-def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        ts, pid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-        dt = datetime.fromisoformat(ts)
-        return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)), uuid.UUID(pid)
-    except Exception:
-        raise AppError(400, "INVALID_CURSOR", "잘못된 페이지 정보입니다.") from None
-
-
 @router.get("/{handle}/photos", response_model=PhotoPage)
 def photo_list(
     handle: str,
@@ -297,7 +286,7 @@ def photo_list(
     owner = _owner(db, handle, viewer, request)
     q = select(Photo).where(*_shown(viewer, owner))
     if cursor:
-        ts, pid = _decode_cursor(cursor)
+        ts, pid = decode_cursor(cursor)
         q = q.where(tuple_(Photo.created_at, Photo.id) < tuple_(ts, pid))
     rows = list(db.scalars(q.order_by(Photo.created_at.desc(), Photo.id.desc()).limit(limit + 1)))
     page, more = rows[:limit], len(rows) > limit
@@ -312,7 +301,7 @@ def photo_list(
             )
             for p in page
         ],
-        next_cursor=_encode_cursor(page[-1].created_at, page[-1].id) if more else None,
+        next_cursor=encode_cursor(page[-1].created_at, page[-1].id) if more else None,
     )
 
 

@@ -221,3 +221,21 @@ def test_notify_skips_blocked_pair_at_creation(auth_client, db):
     notify(db, ids["user_bbbb"], ids["user_aaaa"], "like")
     db.commit()
     assert db.execute(text("SELECT count(*) FROM app.notifications")).scalar_one() == 0
+
+
+def test_like_toggle_does_not_spam_notifications(auth_client):
+    owner, fr = friends(auth_client)
+    pid = publish(auth_client, owner, "followers")
+    for _ in range(3):
+        auth_client.put(f"{API}/photos/{pid}/like", headers=fr)
+        auth_client.delete(f"{API}/photos/{pid}/like", headers=fr)
+    auth_client.put(f"{API}/photos/{pid}/like", headers=fr)
+    likes = [n for n in notifications(auth_client, owner) if n["type"] == "like"]
+    assert len(likes) == 1
+
+
+def test_like_rate_limit(auth_client):
+    owner, fr = friends(auth_client)
+    pid = publish(auth_client, owner, "followers")
+    codes = [auth_client.put(f"{API}/photos/{pid}/like", headers=fr).status_code for _ in range(31)]
+    assert codes == [200] * 30 + [429]

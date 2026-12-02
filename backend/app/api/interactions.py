@@ -5,7 +5,6 @@
 - 댓글 원문은 그대로 저장·반환한다. 화면에서 글자로 출력(이스케이프)하는 것은 프론트엔드 몫.
 """
 
-import base64
 import unicodedata
 import uuid
 from datetime import UTC, datetime
@@ -18,13 +17,15 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.authz import blocked_between, can_interact, visible_photos
+from app.core.cursor import decode_cursor, encode_cursor
 from app.core.errors import AppError
-from app.models import Comment, Like, Photo, User
+from app.models import Comment, Like, Notification, Photo, User
 from app.notify import notify
 
 router = APIRouter(tags=["interactions"])
 
 COMMENTS_PER_MINUTE = 10
+LIKES_PER_MINUTE = 30
 
 
 def _visible_photo(db: Session, viewer: User, photo_id: uuid.UUID) -> Photo:
@@ -60,17 +61,29 @@ def _like_out(db: Session, photo_id: uuid.UUID, liked: bool) -> LikeOut:
 
 @router.put("/photos/{photo_id}/like", response_model=LikeOut)
 def like(
-    photo_id: uuid.UUID, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)
+    photo_id: uuid.UUID,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     ph = _interactable(db, viewer, photo_id)
-    # 멱등: 이미 눌렀으면 아무것도 바뀌지 않고, 알림도 처음 한 번만
+    enforce_rate_limit(request, [(f"like:{viewer.id}", LIKES_PER_MINUTE, 60)])
+    # 멱등: 이미 눌렀으면 아무것도 바뀌지 않는다
     inserted = db.execute(
         insert(Like)
         .values(user_id=viewer.id, photo_id=ph.id)
         .on_conflict_do_nothing()
         .returning(Like.user_id)
     ).first()
-    if inserted:
+    # 좋아요 알림은 (사람, 사진)당 한 번만: 눌렀다 취소를 반복해도 알림이 쌓이지 않는다
+    already = db.scalar(
+        select(Notification.id).where(
+            Notification.actor_id == viewer.id,
+            Notification.photo_id == ph.id,
+            Notification.type == "like",
+        )
+    )
+    if inserted and already is None:
         notify(db, ph.owner_id, viewer.id, "like", photo_id=ph.id)
     db.commit()
     return _like_out(db, ph.id, True)
@@ -78,9 +91,13 @@ def like(
 
 @router.delete("/photos/{photo_id}/like", response_model=LikeOut)
 def unlike(
-    photo_id: uuid.UUID, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)
+    photo_id: uuid.UUID,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     ph = _interactable(db, viewer, photo_id)
+    enforce_rate_limit(request, [(f"like:{viewer.id}", LIKES_PER_MINUTE, 60)])
     db.query(Like).filter(Like.user_id == viewer.id, Like.photo_id == ph.id).delete()
     db.commit()
     return _like_out(db, ph.id, False)
@@ -121,19 +138,6 @@ class CommentPage(BaseModel):
     next_cursor: str | None
 
 
-def _cursor(created_at: datetime, cid: uuid.UUID) -> str:
-    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{cid}".encode()).decode()
-
-
-def _parse_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        ts, cid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-        dt = datetime.fromisoformat(ts)
-        return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)), uuid.UUID(cid)
-    except Exception:
-        raise AppError(400, "INVALID_CURSOR", "잘못된 페이지 정보입니다.") from None
-
-
 def _comment_out(c: Comment, u: User) -> CommentOut:
     return CommentOut(
         id=c.id,
@@ -160,10 +164,10 @@ def list_comments(
         .where(Comment.photo_id == ph.id, ~blocked_between(viewer.id, Comment.author_id))
     )
     if cursor:
-        q = q.where(tuple_(Comment.created_at, Comment.id) > tuple_(*_parse_cursor(cursor)))
+        q = q.where(tuple_(Comment.created_at, Comment.id) > tuple_(*decode_cursor(cursor)))
     rows = db.execute(q.order_by(Comment.created_at, Comment.id).limit(limit + 1)).all()
     page = rows[:limit]
-    nxt = _cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+    nxt = encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
     return CommentPage(comments=[_comment_out(c, u) for c, u in page], next_cursor=nxt)
 
 

@@ -208,6 +208,18 @@
 | 언팔로우·차단 전에 남긴 좋아요·댓글은 그대로 남음 | 기록 보존 | 차단 관계 댓글은 목록에서 숨김. 필요하면 차단 시 정리 검토 |
 | 분당 60회 handle 조회 제한은 하루 수만 건 탐지를 완전히 막지는 못함 | 정상 사용과 균형 | 이상 패턴 모니터링은 배포 후 검토 |
 
+## 9단계: 전체 공개 피드
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 9-1 | 피드로 친구 공개·나만 보기·숨김·draft·삭제 사진 노출 | 피드 조건은 `visible_photos` + `visibility = public` + `status = published`. 친구여도 친구 공개는 피드에 넣지 않음 | `test_only_public_published_photos`, `smoke-stage9.sh` |
+| 9-2 | 차단한(당한) 사람의 사진이 피드에 노출 | `visible_photos`의 차단 조건(양방향) 재사용 | `test_blocked_relation_excluded[owner/viewer]`, `smoke-stage9.sh` |
+| 9-3 | 페이지 경계에서 중복·누락, 조작된 커서로 오류 유발 | (created_at, id) 튜플 비교로 엄격히 다음 페이지, 커서는 공용 모듈에서 검증 후 400 | `test_cursor_pagination_covers_all_without_duplicates`, `test_bad_cursor_400` |
+| 9-4 | 맞차단으로 상대 계정 존재 확인(자동 보안 검토 지적) | 이미 나를 차단한 사람·없는 사람은 차단 기록을 만들지 않음(내 목록에 안 나타남). 탈퇴한 사용자는 차단 목록에서 제외 | `test_counter_block_by_blocked_user_reveals_nothing`, `test_deleted_users_not_in_block_list` |
+| 9-5 | 좋아요/취소 반복으로 알림 폭탄(자동 보안 검토 지적) | 좋아요 알림은 (사람, 사진)당 한 번, 좋아요·취소 사용자당 분당 30회 | `test_like_toggle_does_not_spam_notifications`, `test_like_rate_limit` |
+
+테스트가 결함을 잡는지 확인(2026-12-02): 친구 공개를 피드에 포함·차단 조건 제거·커서 경계 `<=` → 각각 실패.
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급
