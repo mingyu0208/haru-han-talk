@@ -1,0 +1,41 @@
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import health
+from app.config import Settings
+from app.core.errors import register_error_handlers
+from app.core.middleware import SecurityHeadersMiddleware
+
+API_PREFIX = "/api/v1"
+
+
+def create_app(settings: Settings) -> FastAPI:
+    logging.basicConfig(level=logging.INFO)
+
+    # 운영에서는 API 문서(/docs, /openapi.json)를 끈다.
+    # 공격자에게 전체 엔드포인트 지도를 주지 않기 위해서다.
+    docs = None if settings.is_prod else "/docs"
+    app = FastAPI(
+        title="하루한톡! API",
+        version="0.1.0",
+        docs_url=docs and f"{API_PREFIX}/docs",
+        redoc_url=None,
+        openapi_url=docs and f"{API_PREFIX}/openapi.json",
+    )
+    app.state.settings = settings
+    app.state.readiness_checks = health.build_checks(settings)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
+    )
+    app.add_middleware(SecurityHeadersMiddleware)
+    register_error_handlers(app)
+
+    app.include_router(health.router, prefix=API_PREFIX)
+    return app

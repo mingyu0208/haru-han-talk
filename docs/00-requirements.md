@@ -20,7 +20,7 @@
 | Backend | FastAPI (Python 3.12) + SQLAlchemy 2 + Alembic |
 | DB | PostgreSQL 16 |
 | 캐시/Rate limit | Redis 7 |
-| 이미지 저장소 | MinIO (S3 호환, 비공개 버킷 + 서명 URL) |
+| 이미지 저장소 | SeaweedFS (S3 호환, 비공개 버킷 + 서명 URL). MinIO 커뮤니티판이 2026년 유지보수 중단되어 교체 |
 | AI | **Gemini API 무료 등급** (개발·테스트용). `AI_PROVIDER` 설정으로 `disabled`/`gemini`/`ollama`/`claude` 교체 가능 |
 | 인증 | JWT 액세스 15분 + 리프레시 14일(httpOnly 쿠키, 매 재발급 시 교체, 재사용 탐지) |
 | 실행 | Docker Compose + Nginx 리버스 프록시 |
