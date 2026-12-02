@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.authz import blocked_between, visible_photos
 from app.core.errors import AppError
-from app.models import Block, Category, Friendship, Photo, PhotoCategory, User
+from app.models import Block, Category, Comment, Friendship, Like, Photo, PhotoCategory, User
+from app.notify import notify
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -49,6 +50,9 @@ class DayPhoto(BaseModel):
     categories: list[CategoryRef]
     image_url: str
     thumb_url: str
+    like_count: int
+    comment_count: int
+    liked_by_me: bool
 
 
 class DayDetailOut(BaseModel):
@@ -56,8 +60,18 @@ class DayDetailOut(BaseModel):
     photos: list[DayPhoto]
 
 
-def _owner(db: Session, handle: str, viewer: User) -> User:
+HANDLE_LOOKUPS_PER_MINUTE = 60
+
+
+def _limit_lookup(request: Request, viewer: User, handle: str) -> None:
+    """남의 handle 조회는 200/404 차이로 계정 존재를 알 수 있으므로 모든 경로에 횟수 제한."""
+    if handle != viewer.handle:
+        enforce_rate_limit(request, [(f"lookup:{viewer.id}", HANDLE_LOOKUPS_PER_MINUTE, 60)])
+
+
+def _owner(db: Session, handle: str, viewer: User, request: Request) -> User:
     """handle의 사용자. 없거나 탈퇴했거나 차단 관계면 모두 같은 404."""
+    _limit_lookup(request, viewer, handle)
     q = select(User).where(User.handle == handle, User.deleted_at.is_(None))
     u = db.scalar(q.where(or_(User.id == viewer.id, ~blocked_between(viewer.id, User.id))))
     if u is None:
@@ -120,14 +134,17 @@ def search_user(
 ):
     # 정확히 일치만(부분 검색·와일드카드 없음) + 분당 30회: 회원 목록 수집 방지
     enforce_rate_limit(request, [(f"search:{viewer.id}", 30, 60)])
-    return _profile(db, viewer, _owner(db, handle.strip().lower(), viewer))
+    return _profile(db, viewer, _owner(db, handle.strip().lower(), viewer, request))
 
 
 @router.get("/{handle}", response_model=ProfileOut)
 def get_profile(
-    handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)
+    handle: str,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    return _profile(db, viewer, _owner(db, handle, viewer))
+    return _profile(db, viewer, _owner(db, handle, viewer, request))
 
 
 # ---------- 팔로우 ----------
@@ -144,7 +161,7 @@ def follow(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    target = _owner(db, handle, viewer)
+    target = _owner(db, handle, viewer, request)
     if target.id == viewer.id:
         raise AppError(400, "CANNOT_FOLLOW_SELF", "자기 자신은 팔로우할 수 없습니다.")
     enforce_rate_limit(request, [(f"follow:{viewer.id}", 30, 3600)])
@@ -156,6 +173,7 @@ def follow(
     if existing is not None:  # 멱등: 이미 요청했거나 친구면 그 상태를 돌려준다
         return FollowOut(status=existing.status)
     db.add(Friendship(follower_id=viewer.id, followee_id=target.id, status="pending"))
+    notify(db, target.id, viewer.id, "follow_request")
     try:
         db.commit()
     except IntegrityError:  # 동시 요청
@@ -164,8 +182,13 @@ def follow(
 
 
 @router.delete("/{handle}/follow", status_code=204)
-def unfollow(handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    target = _owner(db, handle, viewer)
+def unfollow(
+    handle: str,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    target = _owner(db, handle, viewer, request)
     db.execute(
         delete(Friendship).where(
             Friendship.follower_id == viewer.id, Friendship.followee_id == target.id
@@ -178,30 +201,40 @@ def unfollow(handle: str, viewer: User = Depends(get_current_user), db: Session 
 # ---------- 차단 ----------
 
 
-def _plain_user(db: Session, handle: str) -> User:
-    """차단·해제용: 내가 이미 차단한 사람도 찾아야 하므로 차단 필터 없이 찾는다."""
-    u = db.scalar(select(User).where(User.handle == handle, User.deleted_at.is_(None)))
-    if u is None:
-        raise AppError(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다.")
-    return u
+def _quiet_target(db: Session, handle: str, viewer: User, request: Request) -> uuid.UUID | None:
+    """차단·해제용 대상 id. 없는 사용자여도 오류를 내지 않는다.
+
+    응답(204)이 상대의 존재 여부와 관계없이 같아야, 차단당한 사람이 차단/해제를 시도해
+    상대 계정이 있는지 확인하는 통로가 생기지 않는다.
+    """
+    _limit_lookup(request, viewer, handle)
+    target = db.scalar(select(User.id).where(User.handle == handle, User.deleted_at.is_(None)))
+    if target == viewer.id:
+        raise AppError(400, "CANNOT_BLOCK_SELF", "자기 자신은 차단할 수 없습니다.")
+    return target
 
 
 @router.post("/{handle}/block", status_code=204)
-def block(handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    target = _plain_user(db, handle)
-    if target.id == viewer.id:
-        raise AppError(400, "CANNOT_BLOCK_SELF", "자기 자신은 차단할 수 없습니다.")
+def block(
+    handle: str,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    target = _quiet_target(db, handle, viewer, request)
+    if target is None:
+        return Response(status_code=204)
     # 양방향 팔로우·요청을 모두 끊고 차단 기록(한 트랜잭션)
     db.execute(
         delete(Friendship).where(
             or_(
-                (Friendship.follower_id == viewer.id) & (Friendship.followee_id == target.id),
-                (Friendship.follower_id == target.id) & (Friendship.followee_id == viewer.id),
+                (Friendship.follower_id == viewer.id) & (Friendship.followee_id == target),
+                (Friendship.follower_id == target) & (Friendship.followee_id == viewer.id),
             )
         )
     )
-    if db.get(Block, (viewer.id, target.id)) is None:
-        db.add(Block(blocker_id=viewer.id, blocked_id=target.id))
+    if db.get(Block, (viewer.id, target)) is None:
+        db.add(Block(blocker_id=viewer.id, blocked_id=target))
     try:
         db.commit()
     except IntegrityError:  # 동시 요청으로 이미 차단됨
@@ -210,11 +243,17 @@ def block(handle: str, viewer: User = Depends(get_current_user), db: Session = D
 
 
 @router.delete("/{handle}/block", status_code=204)
-def unblock(handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    target = _plain_user(db, handle)
-    # 내가 건 차단만 지운다(차단당한 쪽은 풀 수 없음)
-    db.execute(delete(Block).where(Block.blocker_id == viewer.id, Block.blocked_id == target.id))
-    db.commit()
+def unblock(
+    handle: str,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    target = _quiet_target(db, handle, viewer, request)
+    if target is not None:
+        # 내가 건 차단만 지운다(차단당한 쪽은 풀 수 없음)
+        db.execute(delete(Block).where(Block.blocker_id == viewer.id, Block.blocked_id == target))
+        db.commit()
     return Response(status_code=204)
 
 
@@ -255,7 +294,7 @@ def photo_list(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    owner = _owner(db, handle, viewer)
+    owner = _owner(db, handle, viewer, request)
     q = select(Photo).where(*_shown(viewer, owner))
     if cursor:
         ts, pid = _decode_cursor(cursor)
@@ -291,7 +330,7 @@ def month_calendar(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    owner = _owner(db, handle, viewer)
+    owner = _owner(db, handle, viewer, request)
     y, m = map(int, month.split("-"))
     first, last = date(y, m, 1), date(y, m, cal.monthrange(y, m)[1])
     cover = func.array_agg(aggregate_order_by(Photo.thumb_key, Photo.created_at.desc()))[1]
@@ -322,7 +361,7 @@ def day_detail(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    owner = _owner(db, handle, viewer)
+    owner = _owner(db, handle, viewer, request)
     photos = list(
         db.scalars(
             select(Photo)
@@ -340,6 +379,24 @@ def day_detail(
         )
         for pid, cid, name in rows:
             cats[pid].append(CategoryRef(id=cid, name=name))
+    ids = list(cats)
+    likes = dict(
+        db.execute(
+            select(Like.photo_id, func.count())
+            .where(Like.photo_id.in_(ids))
+            .group_by(Like.photo_id)
+        ).all()
+    )
+    comments = dict(
+        db.execute(
+            select(Comment.photo_id, func.count())
+            .where(Comment.photo_id.in_(ids), Comment.deleted_at.is_(None))
+            .group_by(Comment.photo_id)
+        ).all()
+    )
+    mine = set(
+        db.scalars(select(Like.photo_id).where(Like.photo_id.in_(ids), Like.user_id == viewer.id))
+    )
     storage = request.app.state.storage
     return DayDetailOut(
         date=day,
@@ -352,6 +409,9 @@ def day_detail(
                 categories=cats[p.id],
                 image_url=storage.presign(p.storage_key),
                 thumb_url=storage.presign(p.thumb_key),
+                like_count=likes.get(p.id, 0),
+                comment_count=comments.get(p.id, 0),
+                liked_by_me=p.id in mine,
             )
             for p in photos
         ],

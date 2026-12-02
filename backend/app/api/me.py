@@ -1,17 +1,20 @@
 """내 정보·받은 팔로우 요청·친구 목록·팔로워·차단 목록.  docs/03-api.md 2·7절"""
 
+import base64
 import unicodedata
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, field_validator
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
+from app.authz import blocked_between
 from app.core.errors import AppError
-from app.models import Block, Friendship, User
+from app.models import Block, Friendship, Notification, Photo, User
+from app.notify import notify
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -114,6 +117,7 @@ def accept(
     f = _my_request(db, me, request_id)
     f.status = "accepted"
     f.accepted_at = datetime.now(UTC)
+    notify(db, f.follower_id, me.id, "follow_accepted")
     follower = db.get(User, f.follower_id)
     db.commit()
     return UserRef(handle=follower.handle, display_name=follower.display_name)
@@ -174,3 +178,106 @@ def blocks(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
         .limit(LIST_LIMIT)
     )
     return UserList(users=[UserRef(handle=h, display_name=d) for h, d in rows])
+
+
+# ---------- 알림 ----------
+
+
+class NotificationOut(BaseModel):
+    id: uuid.UUID
+    type: str
+    actor: UserRef
+    photo_id: uuid.UUID | None
+    comment_id: uuid.UUID | None
+    read: bool
+    created_at: datetime
+
+
+class NotificationPage(BaseModel):
+    notifications: list[NotificationOut]
+    next_cursor: str | None
+
+
+class ReadIn(BaseModel):
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+
+
+def _visible_notifications(me: User):
+    """내 알림 중: 차단 관계가 된 사람의 것, 삭제된 사진에 대한 것은 숨긴다."""
+    return (
+        Notification.recipient_id == me.id,
+        ~blocked_between(me.id, Notification.actor_id),
+        (Notification.photo_id.is_(None))
+        | select(Photo.id)
+        .where(Photo.id == Notification.photo_id, Photo.deleted_at.is_(None))
+        .exists(),
+    )
+
+
+@router.get("/notifications", response_model=NotificationPage)
+def notifications(
+    cursor: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=20, ge=1, le=50),
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = (
+        select(Notification, User)
+        .join(User, User.id == Notification.actor_id)
+        .where(*_visible_notifications(me), User.deleted_at.is_(None))
+    )
+    if cursor:
+        try:
+            ts, nid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+            q = q.where(
+                tuple_(Notification.created_at, Notification.id)
+                < tuple_(datetime.fromisoformat(ts), uuid.UUID(nid))
+            )
+        except Exception:
+            raise AppError(400, "INVALID_CURSOR", "잘못된 페이지 정보입니다.") from None
+    rows = db.execute(
+        q.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit + 1)
+    ).all()
+    page = rows[:limit]
+    nxt = None
+    if len(rows) > limit:
+        last = page[-1][0]
+        nxt = base64.urlsafe_b64encode(f"{last.created_at.isoformat()}|{last.id}".encode()).decode()
+    return NotificationPage(
+        notifications=[
+            NotificationOut(
+                id=n.id,
+                type=n.type,
+                actor=UserRef(handle=u.handle, display_name=u.display_name),
+                photo_id=n.photo_id,
+                comment_id=n.comment_id,
+                read=n.read_at is not None,
+                created_at=n.created_at,
+            )
+            for n, u in page
+        ],
+        next_cursor=nxt,
+    )
+
+
+@router.get("/notifications/unread-count")
+def unread_count(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    n = db.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(*_visible_notifications(me), Notification.read_at.is_(None))
+    )
+    return {"count": n}
+
+
+@router.post("/notifications/read")
+def mark_read(body: ReadIn, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """ids가 없으면 전부. 남의 알림 id를 섞어도 recipient 조건으로 내 것만 바뀐다."""
+    q = update(Notification).where(
+        Notification.recipient_id == me.id, Notification.read_at.is_(None)
+    )
+    if body.ids is not None:
+        q = q.where(Notification.id.in_(body.ids))
+    n = db.execute(q.values(read_at=datetime.now(UTC))).rowcount
+    db.commit()
+    return {"updated": n}

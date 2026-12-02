@@ -136,3 +136,29 @@ def test_idor_on_others_photo_is_404(auth_client, relation, method, path, body):
     assert r.status_code == 404
     still = auth_client.get(f"{API}/photos/{pid}", headers=owner).json()
     assert still["visibility"] == "public" and still["memo"] is None
+
+
+# ---------- 상호작용(좋아요·댓글) 매트릭스 (8단계) ----------
+# 볼 수 없으면 404, 볼 수 있지만 친구(또는 본인)가 아니면 403 FRIENDS_ONLY, 친구·본인이면 허용
+CAN_INTERACT = {"self", "friend"}
+
+
+@pytest.mark.parametrize("visibility", VISIBILITIES)
+@pytest.mark.parametrize("relation", list(EXPECTED))
+def test_interaction_matrix(auth_client, relation, visibility):
+    owner, viewer = make_relation(auth_client, relation)
+    pid = publish(auth_client, owner, visibility)
+    can_see = visibility in EXPECTED[relation]
+    if not can_see:
+        expected = (404, 404)
+    elif relation in CAN_INTERACT:
+        expected = (200, 201)
+    else:
+        expected = (403, 403)
+    like = auth_client.put(f"{API}/photos/{pid}/like", headers=viewer).status_code
+    cm = auth_client.post(
+        f"{API}/photos/{pid}/comments", json={"body": "안녕"}, headers=viewer
+    ).status_code
+    assert (like, cm) == expected, (relation, visibility)
+    read = auth_client.get(f"{API}/photos/{pid}/comments", headers=viewer).status_code
+    assert read == (200 if can_see else 404)
