@@ -189,3 +189,28 @@ def test_me_and_rename(auth_client):
         auth_client.patch(f"{API}/me", json={"display_name": "줄\n바꿈"}, headers=a).status_code
         == 422
     )
+
+
+# ---------- 존재 여부 탐지 방지 (자동 보안 검토 지적, 2026-12-02) ----------
+
+
+def test_block_and_unblock_do_not_reveal_existence(auth_client):
+    """차단당한 사람이 차단/해제 응답 차이로 상대 계정의 존재를 확인할 수 없다."""
+    a = user(auth_client, "user_aaaa")
+    b = user(auth_client, "user_bbbb")
+    auth_client.post(f"{API}/users/user_bbbb/block", headers=a)
+    for path in ("/users/user_aaaa/block", "/users/nobody_here/block"):
+        assert auth_client.post(API + path, headers=b).status_code == 204
+        assert auth_client.delete(API + path, headers=b).status_code == 204
+    # 차단당한 쪽이 맞차단해도 원래 차단은 그대로, 서로 계속 안 보임
+    assert handles(auth_client, a, "/me/blocks") == ["user_bbbb"]
+    assert auth_client.get(f"{API}/users/user_aaaa", headers=b).status_code == 404
+
+
+def test_handle_lookups_are_rate_limited(auth_client):
+    a = user(auth_client, "user_aaaa")
+    for i in range(60):
+        auth_client.get(f"{API}/users/x_{i:04d}", headers=a)
+    assert auth_client.get(f"{API}/users/user_aaaa", headers=a).status_code == 200  # 내 것은 제외
+    r = auth_client.get(f"{API}/users/x_9999/calendar?month=2026-11", headers=a)
+    assert r.status_code == 429

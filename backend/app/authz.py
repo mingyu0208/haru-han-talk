@@ -9,7 +9,7 @@
 
 import uuid
 
-from sqlalchemy import ColumnElement, and_, exists, not_, or_
+from sqlalchemy import ColumnElement, and_, exists, not_, or_, select
 
 from app.models import Block, Friendship, Photo
 
@@ -44,3 +44,13 @@ def visible_photos(viewer_id: uuid.UUID) -> ColumnElement[bool]:
         ),
     )
     return and_(Photo.deleted_at.is_(None), or_(Photo.owner_id == viewer_id, others))
+
+
+def can_interact(viewer_id: uuid.UUID, photo: Photo, db) -> bool:
+    """좋아요·댓글: 본인 또는 친구(주인이 수락한 팔로워)만.
+
+    호출 전에 visible_photos로 볼 수 있는 사진인지 먼저 확인해야 한다.
+    """
+    if photo.owner_id == viewer_id:
+        return True
+    return bool(db.scalar(select(is_friend_of_owner(viewer_id, photo.owner_id))))

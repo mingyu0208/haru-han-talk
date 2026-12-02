@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준, 7단계 완료 시점)
+# 인수인계: 하루한톡! (2026-12-02 기준, 8단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -31,8 +31,9 @@
 | 4. 업로드 | ✅ main에 merge됨 (PR #5) | 아래 3절 |
 | 5. AI 인식 | ✅ main에 merge됨 (PR #6, 실제 Gemini 호출은 키 없어 미확인) | 아래 3절 |
 | 6. 확정·달력·상세 | ✅ main에 merge됨 (PR #7) | 아래 3절 |
-| **7. 팔로우·차단 + 권한 매트릭스** | ✅ 구현 완료 | 아래 3절 |
-| 8~11단계 | ⬜ | `docs/04-plan.md` |
+| 7. 팔로우·차단 + 권한 매트릭스 | ✅ main에 merge됨 (PR #8) | 아래 3절 |
+| **8. 좋아요·댓글·알림** | ✅ 구현 완료 | 아래 3절 |
+| 9~11단계 | ⬜ | `docs/04-plan.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
 - 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
@@ -40,6 +41,12 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 8단계 (2026-12-02)
+- `uv run pytest` (haru_test) → **286 passed** (상호작용 매트릭스 28칸, 좋아요·댓글·알림 18, 존재 탐지 방지 2)
+- 변이 확인 7종 잡힘(알림 생성 차단 검사는 직접 호출 테스트 보강 후)
+- smoke-stage1~4·6·7·**8(10/10)** 통과
+- 자동 보안 검토 지적 2건(차단 API로 계정 존재 확인, handle 조회 rate limit 우회) 수정 → SECURITY 8-7
 
 ### 7단계 (2026-12-02)
 - `uv run pytest` (haru_test) → **238 passed** (권한 매트릭스 112칸 + 차단 2 + IDOR 10, 팔로우·차단·검색 16)
@@ -122,6 +129,8 @@
 | AI 결과는 주인에게만 응답 | 확정 전 추천값·내부 상태 노출 방지 |
 | 친구 = 주인이 **수락한** 팔로워(방향: follower=viewer, followee=owner). 차단은 양방향으로 서로 404 | 요구사항 Q1-a, 차단 규칙 |
 | `/users/search`는 `/users/{handle}`보다 먼저 등록(경로 충돌) | FastAPI 경로 매칭 순서 |
+| 상호작용(좋아요·댓글)은 본인·친구만, 볼 수 있지만 친구 아니면 403 FRIENDS_ONLY | 요구사항 Q3-a |
+| 차단·해제 API는 항상 204, 남의 handle 조회는 분당 60회 | 계정 존재 탐지 방지(자동 보안 검토) |
 | AI는 업로드 응답 후 BackgroundTasks로 분석, 결과는 검증 후 내 카테고리만 저장(`photos.ai_category_ids`, 최대 3) | 업로드가 AI를 기다리지 않음, 남의 데이터 연결 방지 |
 | `AI_PROVIDER=gemini`인데 키 없음 → 시작 거부(1단계 결정 유지). 기본값 disabled | 계획표의 "키 없음→disabled"는 기본 설정으로 해석 |
 | 테스트 DB 분리(`haru_test`) + 이름 검사 | 테스트가 개발 DB 데이터를 지우던 문제를 3단계에서 발견 |
@@ -172,9 +181,9 @@
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
-   - `origin/main`에 7단계(`feat: 7단계 팔로우`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage8-social`
-2. **8단계(좋아요·댓글·알림)** 구현: `docs/04-plan.md` 8단계 행, `docs/03-api.md` 6·8절, ERD likes·comments·notifications. 상호작용 권한 `can_interact`(친구 또는 본인만; 볼 수 있지만 친구가 아니면 **403 FRIENDS_ONLY**)를 `app/authz.py`에 추가하고 **`tests/test_authz_matrix.py`에 좋아요·댓글 동작을 추가**한다. 날짜 상세에 좋아요·댓글 수 추가. 같은 방식으로 PR·merge.
+   - `origin/main`에 8단계(`feat: 8단계 좋아요`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
+   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage9-feed`
+2. **9단계(전체 공개 피드)** 구현: `docs/04-plan.md` 9단계 행, `/feed/public?cursor=`. 조건은 `visible_photos`를 재사용하되 **public만**(친구 공개 제외), 차단 관계 제외, 커서 페이지네이션(created_at, id). 완료 기준: 차단 관계 사진 제외 / followers·private 미포함. 같은 방식으로 PR·merge.
 3. (사용자 몫) Gemini 키를 주면 `.env`에 `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL` 설정 후 본인 사진으로 실제 호출 1회 확인.
 
 ## 8. Skills Review (이번 세션)

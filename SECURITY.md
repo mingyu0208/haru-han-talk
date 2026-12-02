@@ -186,6 +186,28 @@
 | 프로필 응답으로 팔로워 수가 노출 | 요구사항상 프로필에 표시 | 차단 관계에는 프로필 자체가 404 |
 | 차단해도 이미 발급된 서명 URL은 최대 5분 유효 | 서명 URL 성질(4단계 남은 위험과 같음) | 짧은 만료로 감수 |
 
+## 8단계: 좋아요·댓글·알림
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 8-1 | 친구가 아닌 사람이 공개 사진에 좋아요·댓글(스팸) | `can_interact`: 볼 수 있는 사진 중 본인·친구만. 볼 수 있지만 친구가 아니면 403 FRIENDS_ONLY, 볼 수 없으면 404 | **상호작용 매트릭스 28칸**(관계 7 × 공개범위 4, 좋아요·댓글 쓰기·읽기) `test_interaction_matrix`, `smoke-stage8.sh` |
+| 8-2 | 저장형 XSS(`<script>` 댓글) | 원문 그대로 저장·JSON 문자열로만 반환. API 응답은 `application/json` + `nosniff` + `CSP default-src 'none'`이라 브라우저가 HTML로 해석하지 않음. 화면 출력 시 이스케이프는 10단계 E2E로 확인 | `test_script_comment_stored_and_returned_as_text`, `smoke-stage8.sh` |
+| 8-3 | 남의 댓글 삭제(IDOR) | 작성자·사진 주인만. 그 밖은 존재 여부도 숨기고 404. 삭제된 댓글의 원문은 응답에서 뺌 | `test_author_and_photo_owner_can_delete_comment` |
+| 8-4 | 차단한 사람에게서 알림·댓글이 계속 보임 | 알림 생성 시 차단 관계면 만들지 않음(2차 방어), 목록·개수에서도 차단 관계 제외, 댓글 목록에서 차단 관계 작성자 제외 | `test_blocked_user_notifications_hidden_and_not_created`, `test_notify_skips_blocked_pair_at_creation`, `smoke-stage8.sh` |
+| 8-5 | 남의 알림 읽음 처리(IDOR) | `recipient = 나` 조건으로만 갱신, 섞인 남의 id는 무시 | `test_read_marks_only_my_notifications` |
+| 8-6 | 좋아요 반복·댓글 도배 | 좋아요 PK(user, photo) + `ON CONFLICT DO NOTHING`(알림도 처음 한 번), 댓글 사용자당 분당 10회, 1~300자 | `test_like_is_idempotent_and_unlike`, `test_comment_rate_limit_10_per_minute`, `test_comment_validation_422` |
+| 8-7 | 계정 존재 탐지(자동 보안 검토 지적) | 차단·해제는 대상이 없거나 나를 차단했어도 항상 204. 남의 handle을 푸는 모든 경로에 사용자당 분당 60회 제한(검색은 30회 별도) | `test_block_and_unblock_do_not_reveal_existence`, `test_handle_lookups_are_rate_limited` |
+
+테스트가 결함을 잡는지 확인(2026-12-02): 친구 아니어도 상호작용 허용·누구나 댓글 삭제·차단한 사람 알림 목록 표시·남의 알림 읽음 처리·삭제 댓글 원문 노출·좋아요 알림 중복 → 각각 실패. "알림 생성 시 차단 검사"는 API가 앞에서 막아 처음엔 잡히지 않아, 함수를 직접 부르는 테스트를 추가한 뒤 잡히는 것을 확인.
+
+### 8단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 화면에서의 이스케이프는 아직 미검증 | 프론트엔드가 10단계 | 10단계 Playwright E2E에 `<script>` 댓글이 글자로 보이는지 포함 |
+| 언팔로우·차단 전에 남긴 좋아요·댓글은 그대로 남음 | 기록 보존 | 차단 관계 댓글은 목록에서 숨김. 필요하면 차단 시 정리 검토 |
+| 분당 60회 handle 조회 제한은 하루 수만 건 탐지를 완전히 막지는 못함 | 정상 사용과 균형 | 이상 패턴 모니터링은 배포 후 검토 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급
