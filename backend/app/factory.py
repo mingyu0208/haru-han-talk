@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.runner import make_provider
-from app.api import auth, categories, health, interactions, me, photos, users
+from app.api import auth, categories, feed, health, interactions, me, photos, users
 from app.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import SecurityHeadersMiddleware
@@ -55,4 +55,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(users.router, prefix=API_PREFIX)
     app.include_router(me.router, prefix=API_PREFIX)
     app.include_router(interactions.router, prefix=API_PREFIX)
+    app.include_router(feed.router, prefix=API_PREFIX)
     return app

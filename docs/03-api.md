@@ -178,4 +178,6 @@
 - 알림 종류: follow_request, follow_accepted, like, comment. 내 행동은 나에게 알리지 않음.
 - 차단 관계인 사람의 알림은 만들지 않고, 이미 있던 것도 목록·개수에서 제외. 삭제된 사진에 대한 알림도 제외.
 - 읽음 처리 `{ids: [...]}`(최대 200) 또는 `{}`(전체). 남의 알림 id는 무시 → `{updated: n}`.
-- 피드(`/feed/public`)는 9단계.
+- 피드 `GET /feed/public?cursor=&limit=20`(최대 50): 게시된 **public만**(친구여도 친구 공개는 제외), 차단 관계 제외, 최근 올린 순.
+  응답 `{photos:[{id, owner:{handle,display_name}, label, taken_date, thumb_url}], next_cursor}`. 잘못된 커서 400 INVALID_CURSOR.
+- 좋아요·취소는 사용자당 분당 30회, 좋아요 알림은 (사람, 사진)당 한 번.

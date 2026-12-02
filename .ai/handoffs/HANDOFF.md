@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준, 8단계 완료 시점)
+# 인수인계: 하루한톡! (2026-12-02 기준, 9단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -32,8 +32,9 @@
 | 5. AI 인식 | ✅ main에 merge됨 (PR #6, 실제 Gemini 호출은 키 없어 미확인) | 아래 3절 |
 | 6. 확정·달력·상세 | ✅ main에 merge됨 (PR #7) | 아래 3절 |
 | 7. 팔로우·차단 + 권한 매트릭스 | ✅ main에 merge됨 (PR #8) | 아래 3절 |
-| **8. 좋아요·댓글·알림** | ✅ 구현 완료 | 아래 3절 |
-| 9~11단계 | ⬜ | `docs/04-plan.md` |
+| 8. 좋아요·댓글·알림 | ✅ main에 merge됨 (PR #9) | 아래 3절 |
+| **9. 전체 공개 피드** | ✅ 구현 완료 | 아래 3절 |
+| 10~11단계 | ⬜ | `docs/04-plan.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
 - 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
@@ -41,6 +42,12 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 9단계 (2026-12-02)
+- `uv run pytest` (haru_test) → **300 passed** (피드 10, 보안 검토 지적 재현 4)
+- 변이 확인 3종 잡힘(친구 공개 포함, 차단 조건 제거, 커서 경계)
+- smoke-stage1~4·6~8 + **9(4/4)** 통과
+- 커서 처리 공용화: `app/core/cursor.py` (사진 목록·댓글·피드)
 
 ### 8단계 (2026-12-02)
 - `uv run pytest` (haru_test) → **286 passed** (상호작용 매트릭스 28칸, 좋아요·댓글·알림 18, 존재 탐지 방지 2)
@@ -181,9 +188,9 @@
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
-   - `origin/main`에 8단계(`feat: 8단계 좋아요`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage9-feed`
-2. **9단계(전체 공개 피드)** 구현: `docs/04-plan.md` 9단계 행, `/feed/public?cursor=`. 조건은 `visible_photos`를 재사용하되 **public만**(친구 공개 제외), 차단 관계 제외, 커서 페이지네이션(created_at, id). 완료 기준: 차단 관계 사진 제외 / followers·private 미포함. 같은 방식으로 PR·merge.
+   - `origin/main`에 9단계(`feat: 9단계 피드`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
+   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage10-frontend`
+2. **10단계(웹 프론트엔드)** 구현: `docs/04-plan.md` 10단계 행, Figma 시안(5절 키), 디자인 방향(`docs/00-requirements.md` 5절: 사이다 느낌, **흰 테두리 둥근 아이콘 금지**). 액세스 토큰은 메모리에만, 401이면 `/auth/refresh`(X-Requested-With) 자동 재발급. nginx `location /`에 정적 파일 + CSP. Playwright E2E(가입→업로드→AI 확인→달력→친구 요청·수락→친구 달력→좋아요·댓글, `<script>` 댓글이 글자로 보이는지). 프레임워크 선택은 큰 결정이면 사용자에게 묻기.
 3. (사용자 몫) Gemini 키를 주면 `.env`에 `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL` 설정 후 본인 사진으로 실제 호출 1회 확인.
 
 ## 8. Skills Review (이번 세션)

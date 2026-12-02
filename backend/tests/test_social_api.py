@@ -214,3 +214,21 @@ def test_handle_lookups_are_rate_limited(auth_client):
     assert auth_client.get(f"{API}/users/user_aaaa", headers=a).status_code == 200  # 내 것은 제외
     r = auth_client.get(f"{API}/users/x_9999/calendar?month=2026-11", headers=a)
     assert r.status_code == 429
+
+
+def test_counter_block_by_blocked_user_reveals_nothing(auth_client):
+    """차단당한 사람이 맞차단해도 자기 차단 목록에 상대가 나타나지 않는다(존재 확인 불가)."""
+    a = user(auth_client, "user_aaaa")
+    b = user(auth_client, "user_bbbb")
+    auth_client.post(f"{API}/users/user_bbbb/block", headers=a)
+    assert auth_client.post(f"{API}/users/user_aaaa/block", headers=b).status_code == 204
+    assert handles(auth_client, b, "/me/blocks") == []
+
+
+def test_deleted_users_not_in_block_list(auth_client, db):
+    a = user(auth_client, "user_aaaa")
+    user(auth_client, "user_bbbb")
+    auth_client.post(f"{API}/users/user_bbbb/block", headers=a)
+    db.execute(text("UPDATE app.users SET deleted_at = now() WHERE handle = 'user_bbbb'"))
+    db.commit()
+    assert handles(auth_client, a, "/me/blocks") == []

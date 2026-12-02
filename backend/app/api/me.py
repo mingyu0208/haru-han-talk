@@ -173,7 +173,7 @@ def blocks(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.execute(
         select(User.handle, User.display_name)
         .join(Block, Block.blocked_id == User.id)
-        .where(Block.blocker_id == me.id)
+        .where(Block.blocker_id == me.id, User.deleted_at.is_(None))
         .order_by(User.handle)
         .limit(LIST_LIMIT)
     )
