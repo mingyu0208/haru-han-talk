@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준, 3단계 완료 시점)
+# 인수인계: 하루한톡! (2026-12-02 기준, 4단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -27,8 +27,9 @@
 | 0. Figma 시안 9화면 | ✅ | 화면별 스크린샷 확인. 사진 자리는 그라디언트 자리표시자 |
 | 1. 기반 구성 | ✅ main에 merge됨 (PR #2) | 아래 3절 |
 | 2. 인증 | ✅ main에 merge됨 (PR #3) | 아래 3절 |
-| **3. 카테고리** | ✅ 구현 완료 (PR은 Claude가 생성·merge) | 아래 3절 |
-| 4~11단계 | ⬜ | `docs/04-plan.md` |
+| 3. 카테고리 | ✅ main에 merge됨 (PR #4) | 아래 3절 |
+| **4. 업로드** | ✅ 구현 완료 (PR은 Claude가 생성·merge) | 아래 3절 |
+| 5~11단계 | ⬜ | `docs/04-plan.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
 - 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
@@ -36,6 +37,12 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 4단계 (2026-12-02)
+- `uv run pytest` (haru_test) → **126 passed** (이미지 처리 단위 20 + 업로드 API 13 추가)
+- 변이 확인: SECURITY.md 4단계 절 참고(방어층이 2겹인 곳은 둘 다 제거해야 실패함을 확인)
+- smoke-stage1~4: 16 / 11 / 6 / **10** 모두 통과 (실제 SeaweedFS로 서명 URL 200, 무서명·위조·PUT 403, 저장본 EXIF 없음)
+- Windows 주의: Git Bash의 curl은 네이티브라 `-F`에 `/tmp` 경로를 못 읽음 → smoke-stage4가 `cygpath -m`으로 변환. 웹셸 패턴 파일은 백신이 읽기를 막음
 
 ### 3단계 (2026-12-02)
 - `uv run pytest` (haru_test) → **93 passed** (카테고리 22개 추가, 마이그레이션 백필 테스트 포함)
@@ -89,6 +96,8 @@
 | 리프레시 재사용 탐지 시 그 가족(로그인 1회분)만 폐기, 다른 기기 세션은 유지 | 피해 범위를 탈취된 세션으로 한정 |
 | 클라이언트 IP는 `request.client.host`(uvicorn `--proxy-headers`)만 사용 | 앱이 XFF를 직접 파싱하면 위조 여지 |
 | 카테고리: 남의 것·없는 것 모두 404, 미분류 변경·삭제 400, 50개 제한, 이름 NFC 정규화 | 존재 여부 숨김, 눈속임 이름 방지 |
+| 업로드: 원본 미보관, 새 JPEG 재저장(EXIF 제거), 무작위 키, 비공개 버킷 + nginx 경유 5분 서명 URL, 전부 검증 후 저장 | 개인정보(GPS) 보호, 경로 추측 차단, 고아 파일 방지 |
+| 사진 삭제 API는 6단계(확정·수정)와 함께 | 4단계 계획 범위 밖 |
 | 테스트 DB 분리(`haru_test`) + 이름 검사 | 테스트가 개발 DB 데이터를 지우던 문제를 3단계에서 발견 |
 | `.gitattributes`로 `*.sh`, `*.conf`, Dockerfile은 LF 고정 | Windows git이 CRLF로 바꿔 DB 초기화 스크립트가 컨테이너에서 실행 실패(`/bin/sh^M`)한 것을 발견 |
 
@@ -137,9 +146,9 @@
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
-   - `origin/main`에 3단계(`feat: 3단계 카테고리`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage4-upload`
-2. **4단계(업로드 파이프라인)** 구현: `docs/04-plan.md` 4단계 행, `docs/03-api.md` 4절. `photos` 테이블은 0003에 이미 있음. 같은 방식(테스트 먼저, 변이 확인, SECURITY.md 표, smoke 스크립트, PR·merge)으로 진행.
+   - `origin/main`에 4단계(`feat: 4단계 업로드`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
+   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage5-ai`
+2. **5단계(AI 인식)** 구현: `docs/04-plan.md` 5단계 행, 요구사항 AI 절, SECURITY.md "AI 공급자" 절. 테스트에서는 AI 호출을 가짜로 대체. **실제 Gemini 키는 사용자만 줄 수 있음** → 키 없이 `disabled` 모드와 가짜 공급자로 완료 기준을 모두 검증하고, 실제 호출 확인은 키를 받은 뒤로 미룬다. 같은 방식으로 PR·merge.
 
 ## 8. Skills Review (이번 세션)
 

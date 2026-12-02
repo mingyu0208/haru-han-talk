@@ -73,6 +73,7 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       S3_BUCKET: ${S3_BUCKET:-haru-photos}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8080}
       JWT_SECRET: ${JWT_SECRET:?.env 필요}
       AI_PROVIDER: ${AI_PROVIDER:-disabled}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

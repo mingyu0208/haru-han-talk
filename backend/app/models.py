@@ -1,9 +1,9 @@
 """ORM 모델. 제약의 원본은 alembic 마이그레이션이다(DB가 마지막 방어선)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import CHAR, Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import CHAR, REAL, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -50,3 +50,29 @@ class Category(Base):
     name: Mapped[str] = mapped_column(String(20))
     is_system: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Photo(Base):
+    __tablename__ = "photos"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    storage_key: Mapped[str] = mapped_column(String(64), unique=True)
+    thumb_key: Mapped[str] = mapped_column(String(64))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    taken_date: Mapped[date] = mapped_column(Date)
+    date_source: Mapped[str] = mapped_column(String(10))
+    label: Mapped[str | None] = mapped_column(String(50))
+    memo: Mapped[str | None] = mapped_column(String(500))
+    ai_status: Mapped[str] = mapped_column(String(20), default="pending")
+    ai_label: Mapped[str | None] = mapped_column(String(50))
+    ai_confidence: Mapped[float | None] = mapped_column(REAL)
+    visibility: Mapped[str] = mapped_column(String(10), default="private")
+    visibility_before_hide: Mapped[str | None] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(10), default="draft")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
