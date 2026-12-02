@@ -162,6 +162,30 @@
 | 친구 공개 사진은 아직 친구에게도 안 보임 | 팔로우가 7단계 | 7단계에서 `authz.py`에 친구·차단 규칙 추가 + 권한 매트릭스 전수 테스트 |
 | 저장소 파일 삭제 실패 시 파일이 남을 수 있음 | DB 삭제 후 저장소 삭제(로그만 남김) | 주기적 정리 작업(DB에 없는 키 삭제)은 11단계에서 검토 |
 
+## 7단계: 팔로우·차단 + 권한 매트릭스
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 7-1 | 친구 공개·나만 보기·숨긴 사진이 권한 없는 사람에게 노출 | 볼 수 있는지 판단은 `app/authz.py`의 `visible_photos` 한 곳. 사진 조회·달력·날짜 상세·사진 목록이 모두 같은 조건 사용 | **권한 매트릭스 전수 테스트**: 관계 7종(본인·친구·모르는 사람·요청 대기·역방향 팔로우·차단함·차단당함) × 공개범위 4종(전체·친구·나만·숨김) × 보기 동작 4종 = 112칸 (`test_matrix`), `smoke-stage7.sh` |
+| 7-2 | 요청만 보내고(수락 전) 친구 공개 사진 열람 | 친구 = `status = accepted`인 경우만 | `test_matrix[pending-*]`, `smoke-stage7.sh` "pending에서도 404" |
+| 7-3 | 상대가 나를 팔로우하는 것을 이용해 상대의 친구 공개 사진 열람 | 방향 고정: viewer가 owner의 팔로워(follower=viewer, followee=owner)여야 함 | `test_matrix[reverse-*]` |
+| 7-4 | 차단 후에도 사진·프로필·검색·팔로우로 접근 | 차단은 어느 방향이든 서로 없는 사용자처럼 404. 차단 시 양방향 팔로우·요청 삭제(한 트랜잭션). 해제는 차단한 사람만 | `test_blocked_users_cannot_see_each_other_at_all`, `test_block_removes_both_directions_and_prevents_follow`, `test_blocked_user_cannot_unblock_themselves`, `smoke-stage7.sh` |
+| 7-5 | 남에게 온 팔로우 요청을 수락(IDOR) | 수락·거절은 `followee = 나`이고 대기 중인 요청만, 아니면 404 | `test_only_recipient_can_accept`, `smoke-stage7.sh` |
+| 7-6 | 친구라도 남의 사진을 수정·숨김·삭제·확정(IDOR) | 변경은 주인 조건으로만(6-1). 친구·모르는 사람 모두 404, 원본 그대로 | `test_idor_on_others_photo_is_404` (관계 2종 × 동작 5종) |
+| 7-7 | 아이디 검색으로 회원 목록 수집 | 정확히 일치만(부분·와일드카드 없음), 사용자당 분당 30회 | `test_search_exact_match_only`, `test_search_rate_limit` |
+| 7-8 | 팔로우 요청 남발(스팸 알림) | 사용자당 시간당 30회, 같은 요청은 멱등(행 하나) | `test_follow_rate_limit`, `test_follow_is_idempotent` |
+| 7-9 | 잘못된 관계 데이터(자기 자신 팔로우·중복·수락 시각 불일치) | DB CHECK·UNIQUE: 자기 자신 금지, (팔로워, 대상) 유일, `accepted ⇔ accepted_at 있음` | `test_cannot_follow_self`, `test_cannot_block_self`, 마이그레이션 0005 |
+
+테스트가 결함을 잡는지 확인(2026-12-02): 요청 대기를 친구로 취급·팔로우 방향 뒤집기·사진 조회에서 차단 무시·프로필에서 차단 무시·남의 요청 수락 허용·차단당한 쪽 해제 허용 → 각각 실패.
+
+### 7단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 팔로우·차단 목록은 최대 500명까지만 반환 | 커서 페이지네이션 미구현(사진 목록 탭만 커서) | 사용자가 늘면 커서 추가 |
+| 프로필 응답으로 팔로워 수가 노출 | 요구사항상 프로필에 표시 | 차단 관계에는 프로필 자체가 404 |
+| 차단해도 이미 발급된 서명 URL은 최대 5분 유효 | 서명 URL 성질(4단계 남은 위험과 같음) | 짧은 만료로 감수 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

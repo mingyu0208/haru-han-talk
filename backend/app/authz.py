@@ -1,17 +1,46 @@
-"""누가 어떤 사진을 볼 수 있는가 — 권한 판단은 이 파일 한 곳에서만 한다.
+"""누가 무엇을 볼 수 있는가 — 권한 판단은 이 파일 한 곳에서만 한다.
 
-6단계: 주인은 자기 사진 전부, 다른 사람은 게시된 전체 공개 사진만.
-7단계(팔로우·차단)에서 친구 공개·차단 규칙을 여기에 더한다.
+- 주인: 자기 사진 전부(삭제된 것 제외)
+- 차단 관계(어느 방향이든): 서로의 존재 자체가 보이지 않음
+- 친구 = 주인이 수락한 팔로워: 게시된 public·followers
+- 그 밖(모르는 사람, 요청 대기, 주인이 나를 팔로우할 뿐인 경우): 게시된 public
+전수 검증: tests/test_authz_matrix.py
 """
 
 import uuid
 
-from sqlalchemy import ColumnElement, and_, or_
+from sqlalchemy import ColumnElement, and_, exists, not_, or_
 
-from app.models import Photo
+from app.models import Block, Friendship, Photo
+
+
+def blocked_between(a: ColumnElement | uuid.UUID, b: ColumnElement | uuid.UUID):
+    """a와 b 사이에 어느 방향으로든 차단이 있으면 참."""
+    return exists().where(
+        or_(
+            and_(Block.blocker_id == a, Block.blocked_id == b),
+            and_(Block.blocker_id == b, Block.blocked_id == a),
+        )
+    )
+
+
+def is_friend_of_owner(viewer_id: uuid.UUID, owner_id: ColumnElement | uuid.UUID):
+    """viewer가 owner의 수락된 팔로워인가."""
+    return exists().where(
+        Friendship.follower_id == viewer_id,
+        Friendship.followee_id == owner_id,
+        Friendship.status == "accepted",
+    )
 
 
 def visible_photos(viewer_id: uuid.UUID) -> ColumnElement[bool]:
     """viewer가 볼 수 있는 사진 조건(삭제된 사진은 항상 제외)."""
-    others = and_(Photo.status == "published", Photo.visibility == "public")
+    others = and_(
+        Photo.status == "published",
+        not_(blocked_between(viewer_id, Photo.owner_id)),
+        or_(
+            Photo.visibility == "public",
+            and_(Photo.visibility == "followers", is_friend_of_owner(viewer_id, Photo.owner_id)),
+        ),
+    )
     return and_(Photo.deleted_at.is_(None), or_(Photo.owner_id == viewer_id, others))

@@ -1,23 +1,26 @@
-"""사용자 달력·날짜 상세.  docs/03-api.md 5절
+"""사용자: 검색·프로필·팔로우·차단(2·7절), 달력·날짜 상세·사진 목록(5절).
 
 handle이 누구든 결과는 항상 "토큰의 사용자가 볼 수 있는 사진"(app.authz)만이다.
+차단 관계(어느 방향이든)면 상대는 없는 사용자처럼 404로 보인다.
 """
 
+import base64
 import calendar as cal
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import exists, func, select
+from sqlalchemy import delete, exists, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
-from app.authz import visible_photos
+from app.api.deps import enforce_rate_limit, get_current_user, get_db
+from app.authz import blocked_between, visible_photos
 from app.core.errors import AppError
-from app.models import Category, Photo, PhotoCategory, User
+from app.models import Block, Category, Friendship, Photo, PhotoCategory, User
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -53,11 +56,225 @@ class DayDetailOut(BaseModel):
     photos: list[DayPhoto]
 
 
-def _owner(db: Session, handle: str) -> User:
+def _owner(db: Session, handle: str, viewer: User) -> User:
+    """handle의 사용자. 없거나 탈퇴했거나 차단 관계면 모두 같은 404."""
+    q = select(User).where(User.handle == handle, User.deleted_at.is_(None))
+    u = db.scalar(q.where(or_(User.id == viewer.id, ~blocked_between(viewer.id, User.id))))
+    if u is None:
+        raise AppError(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다.")
+    return u
+
+
+# ---------- 검색·프로필 ----------
+
+
+class RelationOut(BaseModel):
+    i_follow: str
+    follows_me: str
+
+
+class CountsOut(BaseModel):
+    followers: int
+    following: int
+
+
+class ProfileOut(BaseModel):
+    handle: str
+    display_name: str
+    relation: RelationOut
+    counts: CountsOut
+
+
+def _status(db: Session, follower: uuid.UUID, followee: uuid.UUID) -> str:
+    st = db.scalar(
+        select(Friendship.status).where(
+            Friendship.follower_id == follower, Friendship.followee_id == followee
+        )
+    )
+    return st or "none"
+
+
+def _profile(db: Session, viewer: User, u: User) -> ProfileOut:
+    def count(col) -> int:
+        return db.scalar(select(func.count()).where(col == u.id, Friendship.status == "accepted"))
+
+    return ProfileOut(
+        handle=u.handle,
+        display_name=u.display_name,
+        relation=RelationOut(
+            i_follow=_status(db, viewer.id, u.id), follows_me=_status(db, u.id, viewer.id)
+        ),
+        counts=CountsOut(
+            followers=count(Friendship.followee_id), following=count(Friendship.follower_id)
+        ),
+    )
+
+
+# /search 는 /{handle} 보다 먼저 등록해야 한다(경로 충돌 방지).
+@router.get("/search", response_model=ProfileOut)
+def search_user(
+    request: Request,
+    handle: Annotated[str, Query(min_length=1, max_length=64)],
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # 정확히 일치만(부분 검색·와일드카드 없음) + 분당 30회: 회원 목록 수집 방지
+    enforce_rate_limit(request, [(f"search:{viewer.id}", 30, 60)])
+    return _profile(db, viewer, _owner(db, handle.strip().lower(), viewer))
+
+
+@router.get("/{handle}", response_model=ProfileOut)
+def get_profile(
+    handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    return _profile(db, viewer, _owner(db, handle, viewer))
+
+
+# ---------- 팔로우 ----------
+
+
+class FollowOut(BaseModel):
+    status: str
+
+
+@router.post("/{handle}/follow", status_code=201, response_model=FollowOut)
+def follow(
+    handle: str,
+    request: Request,
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    target = _owner(db, handle, viewer)
+    if target.id == viewer.id:
+        raise AppError(400, "CANNOT_FOLLOW_SELF", "자기 자신은 팔로우할 수 없습니다.")
+    enforce_rate_limit(request, [(f"follow:{viewer.id}", 30, 3600)])
+    existing = db.scalar(
+        select(Friendship).where(
+            Friendship.follower_id == viewer.id, Friendship.followee_id == target.id
+        )
+    )
+    if existing is not None:  # 멱등: 이미 요청했거나 친구면 그 상태를 돌려준다
+        return FollowOut(status=existing.status)
+    db.add(Friendship(follower_id=viewer.id, followee_id=target.id, status="pending"))
+    try:
+        db.commit()
+    except IntegrityError:  # 동시 요청
+        db.rollback()
+    return FollowOut(status=_status(db, viewer.id, target.id))
+
+
+@router.delete("/{handle}/follow", status_code=204)
+def unfollow(handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    target = _owner(db, handle, viewer)
+    db.execute(
+        delete(Friendship).where(
+            Friendship.follower_id == viewer.id, Friendship.followee_id == target.id
+        )
+    )
+    db.commit()
+    return Response(status_code=204)
+
+
+# ---------- 차단 ----------
+
+
+def _plain_user(db: Session, handle: str) -> User:
+    """차단·해제용: 내가 이미 차단한 사람도 찾아야 하므로 차단 필터 없이 찾는다."""
     u = db.scalar(select(User).where(User.handle == handle, User.deleted_at.is_(None)))
     if u is None:
         raise AppError(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다.")
     return u
+
+
+@router.post("/{handle}/block", status_code=204)
+def block(handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    target = _plain_user(db, handle)
+    if target.id == viewer.id:
+        raise AppError(400, "CANNOT_BLOCK_SELF", "자기 자신은 차단할 수 없습니다.")
+    # 양방향 팔로우·요청을 모두 끊고 차단 기록(한 트랜잭션)
+    db.execute(
+        delete(Friendship).where(
+            or_(
+                (Friendship.follower_id == viewer.id) & (Friendship.followee_id == target.id),
+                (Friendship.follower_id == target.id) & (Friendship.followee_id == viewer.id),
+            )
+        )
+    )
+    if db.get(Block, (viewer.id, target.id)) is None:
+        db.add(Block(blocker_id=viewer.id, blocked_id=target.id))
+    try:
+        db.commit()
+    except IntegrityError:  # 동시 요청으로 이미 차단됨
+        db.rollback()
+    return Response(status_code=204)
+
+
+@router.delete("/{handle}/block", status_code=204)
+def unblock(handle: str, viewer: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    target = _plain_user(db, handle)
+    # 내가 건 차단만 지운다(차단당한 쪽은 풀 수 없음)
+    db.execute(delete(Block).where(Block.blocker_id == viewer.id, Block.blocked_id == target.id))
+    db.commit()
+    return Response(status_code=204)
+
+
+# ---------- 사진 목록 탭 (커서 페이지네이션) ----------
+
+
+class ListPhoto(BaseModel):
+    id: uuid.UUID
+    taken_date: date
+    label: str | None
+    thumb_url: str
+
+
+class PhotoPage(BaseModel):
+    photos: list[ListPhoto]
+    next_cursor: str | None
+
+
+def _encode_cursor(created_at: datetime, pid: uuid.UUID) -> str:
+    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{pid}".encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        ts, pid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+        dt = datetime.fromisoformat(ts)
+        return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)), uuid.UUID(pid)
+    except Exception:
+        raise AppError(400, "INVALID_CURSOR", "잘못된 페이지 정보입니다.") from None
+
+
+@router.get("/{handle}/photos", response_model=PhotoPage)
+def photo_list(
+    handle: str,
+    request: Request,
+    cursor: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=20, ge=1, le=50),
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    owner = _owner(db, handle, viewer)
+    q = select(Photo).where(*_shown(viewer, owner))
+    if cursor:
+        ts, pid = _decode_cursor(cursor)
+        q = q.where(tuple_(Photo.created_at, Photo.id) < tuple_(ts, pid))
+    rows = list(db.scalars(q.order_by(Photo.created_at.desc(), Photo.id.desc()).limit(limit + 1)))
+    page, more = rows[:limit], len(rows) > limit
+    storage = request.app.state.storage
+    return PhotoPage(
+        photos=[
+            ListPhoto(
+                id=p.id,
+                taken_date=p.taken_date,
+                label=p.label,
+                thumb_url=storage.presign(p.thumb_key),
+            )
+            for p in page
+        ],
+        next_cursor=_encode_cursor(page[-1].created_at, page[-1].id) if more else None,
+    )
 
 
 def _shown(viewer: User, owner: User):
@@ -74,7 +291,7 @@ def month_calendar(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    owner = _owner(db, handle)
+    owner = _owner(db, handle, viewer)
     y, m = map(int, month.split("-"))
     first, last = date(y, m, 1), date(y, m, cal.monthrange(y, m)[1])
     cover = func.array_agg(aggregate_order_by(Photo.thumb_key, Photo.created_at.desc()))[1]
@@ -105,7 +322,7 @@ def day_detail(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    owner = _owner(db, handle)
+    owner = _owner(db, handle, viewer)
     photos = list(
         db.scalars(
             select(Photo)
