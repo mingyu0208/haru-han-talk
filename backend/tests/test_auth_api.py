@@ -166,6 +166,21 @@ def test_login_hourly_limit_20(auth_client, fake_redis):
     assert login(auth_client).status_code == 429
 
 
+def test_one_ip_spraying_many_handles_is_limited(auth_client):
+    """아이디를 바꿔 가며 같은 비밀번호를 대입(password spraying): IP 기준 분당 30회"""
+    codes = [login(auth_client, handle=f"spray_{i:03d}").status_code for i in range(31)]
+    assert codes == [401] * 30 + [429]
+
+
+def test_ip_hourly_limit_100(auth_client, fake_redis):
+    for round_ in range(4):
+        for i in range(25):
+            login(auth_client, handle=f"spray_{round_}_{i:02d}")
+        for k in fake_redis.scan_iter("rl:login:ip:m:*"):  # 1분이 지난 상황을 흉내
+            fake_redis.delete(k)
+    assert login(auth_client, handle="spray_last").status_code == 429
+
+
 def test_forged_x_forwarded_for_does_not_bypass_limit(auth_client):
     """X-Forwarded-For를 매번 바꿔 보내도 같은 클라이언트로 센다."""
     signup(auth_client)

@@ -161,8 +161,18 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
 @router.post("/login", response_model=TokenOut)
 def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     handle = body.handle.strip().lower()  # 아이디는 소문자만 존재 → 대소문자 바꿔 제한 우회 방지
-    who = f"{_key_part(handle)}:{_key_part(client_ip(request))}"
-    enforce_rate_limit(request, [(f"login:m:{who}", 5, MINUTE), (f"login:h:{who}", 20, HOUR)])
+    ip = _key_part(client_ip(request))
+    who = f"{_key_part(handle)}:{ip}"
+    enforce_rate_limit(
+        request,
+        [
+            (f"login:m:{who}", 5, MINUTE),
+            (f"login:h:{who}", 20, HOUR),
+            # 아이디를 바꿔 가며 대입(password spraying) 차단. 공유 IP(학교·회사)를 고려해 넉넉히.
+            (f"login:ip:m:{ip}", 30, MINUTE),
+            (f"login:ip:h:{ip}", 100, HOUR),
+        ],
+    )
 
     user = db.scalar(select(User).where(User.handle == handle, User.deleted_at.is_(None)))
     # 사용자가 없어도 같은 비용의 해시 비교를 해서 응답 시간 차이를 없앤다(타이밍 공격 방지).

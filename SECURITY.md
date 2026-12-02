@@ -53,6 +53,7 @@
 | 2-2 | 쉬운 비밀번호로 가입 | 10~72자, 흔한 비밀번호 목록(64개) 거부, 아이디 포함 거부. 거부 응답에 입력값을 되돌려주지 않음 | `test_password_policy_rejects`, `test_signup_weak_password_422_with_reason` |
 | 2-3 | 로그인 응답 차이로 가입된 아이디 알아내기 | 없는 아이디·틀린 비밀번호 모두 같은 `401 INVALID_CREDENTIALS`. 없는 아이디도 더미 해시로 검증해 응답 시간을 맞춤 | `test_unknown_handle_and_wrong_password_look_identical`, `test_verify_without_user_hash_returns_false_but_still_does_the_work` |
 | 2-4 | 비밀번호 무차별 대입 | Redis rate limit: 로그인 아이디+IP 기준 분당 5회·시간당 20회, 가입 IP당 시간당 5회 → 429. 아이디 대소문자를 바꿔도 같은 키 | `test_sixth_login_attempt_in_a_minute_is_429`, `test_login_hourly_limit_20`, `test_login_handle_case_does_not_bypass_limit`, `test_signup_rate_limited_per_ip`, `smoke-stage2.sh` |
+| 2-4a | 한 IP가 아이디를 바꿔 가며 흔한 비밀번호 대입(password spraying) | 로그인 IP 단독 기준 분당 30회·시간당 100회 추가. 공유 IP(학교·회사)를 고려해 넉넉히 잡음. 자동 보안 검토 지적으로 추가(2026-12-02) | `test_one_ip_spraying_many_handles_is_limited`, `test_ip_hourly_limit_100` |
 | 2-5 | `X-Forwarded-For` 위조로 제한 우회 | 앱은 헤더를 직접 읽지 않고 uvicorn `--proxy-headers`가 채운 주소만 사용. 그 값은 nginx가 덮어쓴 것(1-17) | `test_forged_x_forwarded_for_does_not_bypass_limit`, `smoke-stage2.sh` |
 | 2-6 | Redis 장애 시 제한이 꺼진 채 로그인 허용 | Redis 오류면 로그인·가입을 503으로 거부(fail closed) | `test_login_fails_closed_when_redis_down`, `test_rate_limiter_fails_closed_when_redis_down` |
 | 2-7 | XSS로 리프레시 토큰 탈취 | 리프레시 토큰은 응답 본문에 없고 `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` 쿠키로만 전달 | `test_login_sets_secure_refresh_cookie`, `smoke-stage2.sh` 쿠키 속성 |
@@ -70,8 +71,9 @@
 |---|---|---|
 | 로그아웃해도 액세스 토큰은 최대 15분 유효 | 서명만 검사하는 방식(DB 조회 없음)의 한계 | 짧은 수명으로 감수. 필요하면 `jti` 차단 목록 |
 | 가입 시 `409 HANDLE_TAKEN`으로 아이디 존재 확인 가능 | 가입 화면에서 아이디 중복을 알려야 함 | 가입 rate limit(IP당 시간당 5회)으로 대량 조회 억제 |
-| 여러 IP를 쓰는 분산 대입은 아이디+IP 제한으로 못 막음 | 아이디 단독 제한은 남이 일부러 실패해 계정을 잠그는 공격(DoS)에 악용됨 | 강한 비밀번호 정책으로 완화. 필요 시 아이디 단위 지연·알림 검토 |
+| 여러 IP를 쓰는 분산 대입은 아이디+IP·IP 제한으로 못 막음 | 아이디 단독 제한은 남이 일부러 실패해 계정을 잠그는 공격(DoS)에 악용됨 | 강한 비밀번호 정책으로 완화. 필요 시 아이디 단위 지연·알림 검토 |
 | 흔한 비밀번호 목록이 64개로 작음 | 저장소에 큰 목록을 넣지 않음 | 필요 시 유출 비밀번호 목록 확대 |
+| 같은 공유 IP 사용자가 많으면 IP 제한(분당 30회)에 함께 걸릴 수 있음 | 사용 규모가 작아 넉넉한 값으로 시작 | 실제 사용 로그를 보고 조정 |
 | 실제 브라우저에서 쿠키 동작 미확인 | 프론트엔드가 아직 없음 | 10단계에서 확인 |
 
 ## AI 공급자 (5단계 예정)

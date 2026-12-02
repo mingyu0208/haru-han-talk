@@ -36,7 +36,7 @@
 ## 3. 검증 결과 (직접 실행한 것)
 
 ### 2단계 (2026-12-02, 사용자 Windows 11 PC + Docker Desktop 29.10.1)
-- `uv run pytest` (실제 PostgreSQL 연결) → **69 passed** (단위 38 + DB 통합 31)
+- `uv run pytest` (실제 PostgreSQL 연결) → **71 passed** (단위 38 + DB 통합 33)
 - 변이 확인: 가족 폐기·분당 제한·토큰 교체·CSRF 검사를 일부러 망가뜨리면 해당 테스트가 실패함
 - `./scripts/smoke-stage1.sh` → 16/16, `./scripts/smoke-stage2.sh` → **11/11** (nginx → 실제 Redis/DB 경로, XFF 위조 포함)
 - `ruff check`, `ruff format --check` 통과
@@ -50,7 +50,7 @@
   TEST_MIGRATION_DATABASE_URL="postgresql+psycopg://haru_owner:${DB_OWNER_PASSWORD}@127.0.0.1:55432/haru" \
   uv run pytest
   ```
-  둘 중 하나라도 없으면 DB 테스트 31개는 skip(사유 출력)된다. smoke-stage1 실행 전에는 오버라이드 없이 다시 `up`해야 "포트는 nginx 하나뿐" 검사가 통과한다.
+  둘 중 하나라도 없으면 DB 테스트 33개는 skip(사유 출력)된다. smoke-stage1 실행 전에는 오버라이드 없이 다시 `up`해야 "포트는 nginx 하나뿐" 검사가 통과한다.
 
 ### 1단계
 
@@ -76,7 +76,7 @@
 | 보안 헤더는 백엔드 미들웨어가 붙이고, 500도 미들웨어 안에서 처리 | 테스트로 "500 응답에 보안 헤더 누락" 결함을 발견해 수정함 |
 | nginx는 `/api/`에 헤더를 추가하지 않음 | 헤더 중복 방지 |
 | 업로드 한도: 5장, 장당 10MB, nginx 55MB | 요구사항 Q6 |
-| 로그인 rate limit 키 = 아이디(소문자)+IP | 아이디 단독 키는 남이 일부러 실패해 계정을 막는 DoS에 악용됨 |
+| 로그인 rate limit 키 = 아이디(소문자)+IP, 그리고 IP 단독(분당 30·시간당 100). 아이디 단독 키는 두지 않음 | 아이디 단독 키는 남이 일부러 실패해 계정을 막는 DoS에 악용됨. IP 단독은 아이디를 바꿔 가며 대입하는 공격 차단(사용자 "추천대로 진행") |
 | rate limit은 Redis 장애 시 503(fail closed) | 장애 중 무제한 대입 허용 방지 |
 | 리프레시 재사용 탐지 시 그 가족(로그인 1회분)만 폐기, 다른 기기 세션은 유지 | 피해 범위를 탈취된 세션으로 한정 |
 | 클라이언트 IP는 `request.client.host`(uvicorn `--proxy-headers`)만 사용 | 앱이 XFF를 직접 파싱하면 위조 여지 |
