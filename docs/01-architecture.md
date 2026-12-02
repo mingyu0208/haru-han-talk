@@ -15,7 +15,7 @@ flowchart LR
         Worker["백그라운드 작업<br/>AI 분석"]
         PG[("PostgreSQL<br/>사용자·사진 메타데이터")]
         Redis[("Redis<br/>Rate limit")]
-        MinIO[("MinIO<br/>비공개 버킷<br/>재인코딩된 이미지")]
+        S3[("SeaweedFS (S3 호환)<br/>비공개 버킷<br/>재인코딩된 이미지")]
     end
 
     Claude["Claude 비전 API<br/>(외부)"]
@@ -25,11 +25,11 @@ flowchart LR
     Nginx --> API
     API --> PG
     API --> Redis
-    API -- 업로드/서명URL 발급 --> MinIO
+    API -- 업로드/서명URL 발급 --> S3
     API --> Worker
     Worker -- 축소 이미지 + 프롬프트 --> Claude
     Worker --> PG
-    Web -- 서명 URL(5분 유효)로 이미지 조회 --> MinIO
+    Web -- 서명 URL(5분 유효)로 이미지 조회 --> S3
 ```
 
 **핵심 원칙**
@@ -43,7 +43,7 @@ flowchart LR
 sequenceDiagram
     participant U as 사용자(웹)
     participant A as FastAPI
-    participant S as MinIO
+    participant S as SeaweedFS
     participant W as 백그라운드 작업
     participant C as Claude API
     participant D as PostgreSQL
@@ -130,7 +130,7 @@ haru-han-talk/
 │   │   │   ├── authz.py       # ★ 권한 검사의 단일 출처
 │   │   │   ├── images.py      # 검증·재인코딩·EXIF 처리
 │   │   │   ├── ai.py          # Claude 호출 + 응답 검증
-│   │   │   └── storage.py     # MinIO, 서명 URL
+│   │   │   └── storage.py     # S3(SeaweedFS), 서명 URL
 │   │   └── core/
 │   │       ├── security.py    # argon2, JWT
 │   │       └── ratelimit.py
