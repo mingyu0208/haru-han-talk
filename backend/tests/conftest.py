@@ -8,7 +8,7 @@ import redis
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -60,21 +60,30 @@ MIGRATION_URL = os.environ.get("TEST_MIGRATION_DATABASE_URL")
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
-@pytest.fixture(scope="session")
-def migrated_db() -> str:
-    if not (DB_URL and MIGRATION_URL):
-        pytest.skip("TEST_DATABASE_URL / TEST_MIGRATION_DATABASE_URL 미설정: DB 테스트 건너뜀")
+def run_alembic(action: str, revision: str) -> None:
+    """haru_owner 계정으로 alembic upgrade/downgrade 실행."""
     cfg = AlembicConfig(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     old = os.environ.get("MIGRATION_DATABASE_URL")
     os.environ["MIGRATION_DATABASE_URL"] = MIGRATION_URL
     try:
-        alembic_command.upgrade(cfg, "head")
+        getattr(alembic_command, action)(cfg, revision)
     finally:
         if old is None:
             os.environ.pop("MIGRATION_DATABASE_URL", None)
         else:
             os.environ["MIGRATION_DATABASE_URL"] = old
+
+
+@pytest.fixture(scope="session")
+def migrated_db() -> str:
+    if not (DB_URL and MIGRATION_URL):
+        pytest.skip("TEST_DATABASE_URL / TEST_MIGRATION_DATABASE_URL 미설정: DB 테스트 건너뜀")
+    # 테스트는 모든 데이터를 지운다 → 개발·운영 DB를 가리키면 실행 자체를 거부한다.
+    for url in (DB_URL, MIGRATION_URL):
+        if not make_url(url).database.endswith("_test"):
+            pytest.exit(f"테스트 DB 이름은 _test로 끝나야 합니다: {make_url(url).database}", 2)
+    run_alembic("upgrade", "head")
     return DB_URL
 
 
@@ -88,7 +97,7 @@ def db(migrated_db) -> Iterator[Session]:
 
     def wipe() -> None:
         session.rollback()
-        session.execute(text("DELETE FROM app.refresh_tokens"))
+        # 사용자를 지우면 FK CASCADE로 카테고리·사진·토큰도 함께 지워진다.
         session.execute(text("DELETE FROM app.users"))
         session.commit()
 

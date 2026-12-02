@@ -4,7 +4,7 @@ import redis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, health
+from app.api import auth, categories, health
 from app.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import SecurityHeadersMiddleware
@@ -46,4 +46,5 @@ def create_app(settings: Settings) -> FastAPI:
 
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(categories.router, prefix=API_PREFIX)
     return app

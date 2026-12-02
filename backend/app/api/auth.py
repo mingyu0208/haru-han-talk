@@ -11,6 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.categories import create_default_categories
 from app.api.deps import client_ip, enforce_rate_limit, get_current_user, get_db
 from app.auth.passwords import (
     PasswordPolicyError,
@@ -151,6 +152,10 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     )
     db.add(user)
     try:
+        db.flush()  # user.id 확정 + 아이디 중복이면 여기서 IntegrityError
+        create_default_categories(
+            db, user.id
+        )  # 같은 트랜잭션: 사용자만 생기고 카테고리가 없는 상태 방지
         db.commit()
     except IntegrityError:  # 동시에 같은 아이디로 가입한 경우
         db.rollback()

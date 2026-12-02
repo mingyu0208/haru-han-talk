@@ -12,7 +12,7 @@
 | 메서드 | 경로 | 설명 | 권한 / 제한 |
 |---|---|---|---|
 | POST | `/auth/signup` | 회원가입 | 📏 IP당 시간당 5회 |
-| POST | `/auth/login` | 로그인 | 📏 아이디+IP당 분당 5회, 시간당 20회 |
+| POST | `/auth/login` | 로그인 | 📏 아이디+IP당 분당 5회, 시간당 20회 + IP당 분당 30회, 시간당 100회 |
 | POST | `/auth/refresh` | 액세스 토큰 재발급 + 리프레시 교체 | 쿠키 + `X-Requested-With` 헤더 필수(CSRF 방어) |
 | POST | `/auth/logout` | 현재 리프레시 토큰 폐기 | 🔒 |
 
@@ -55,7 +55,9 @@
 | PATCH | `/me/categories/{id}` | 이름 변경 | 🔒 주인만, 미분류 불가 |
 | DELETE | `/me/categories/{id}` | 삭제 → 사진은 미분류로 | 🔒 주인만, 미분류 불가 |
 
-- 남의 카테고리 id를 넣으면 404.
+- 남의 카테고리 id를 넣으면 404 `CATEGORY_NOT_FOUND`(없는 id와 같은 응답).
+- 미분류 변경·삭제: 400 `SYSTEM_CATEGORY_IMMUTABLE` / 같은 이름: 409 `CATEGORY_NAME_TAKEN` / 50개 초과: 409 `CATEGORY_LIMIT_REACHED`
+- 이름: 앞뒤 공백 제거, 유니코드 NFC 정규화 후 1~20자, 제어·서식 문자(줄바꿈·널·보이지 않는 공백) 거부 → 422
 
 ## 4. 사진
 
