@@ -33,8 +33,9 @@
 | 6. 확정·달력·상세 | ✅ main에 merge됨 (PR #7) | 아래 3절 |
 | 7. 팔로우·차단 + 권한 매트릭스 | ✅ main에 merge됨 (PR #8) | 아래 3절 |
 | 8. 좋아요·댓글·알림 | ✅ main에 merge됨 (PR #9) | 아래 3절 |
-| **9. 전체 공개 피드** | ✅ 구현 완료 | 아래 3절 |
-| 10~11단계 | ⬜ | `docs/04-plan.md` |
+| 9. 전체 공개 피드 | ✅ main에 merge됨 (PR #10) | 아래 3절 |
+| **10. 웹 프론트엔드(PWA)** | ✅ 구현 완료 | 아래 3절 |
+| 11. 보안 점검·문서 | ⬜ | `docs/04-plan.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
 - 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
@@ -42,6 +43,16 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 10단계 (2026-12-03)
+- 구성: React 19 + react-router 8 + Vite 8 + TypeScript 5.9, Pretendard. PC에 Node가 없어 모두 Docker로 실행: `scripts/frontend.sh <명령>`(node:22 컨테이너), `scripts/e2e.sh`(Playwright 1.65.2, nginx 네트워크 안에서 localhost:8080), `scripts/icons.sh`(아이콘 PNG 생성)
+- nginx가 프론트 이미지(`haru-web:dev`, `frontend/Dockerfile`)를 서빙. 보안 헤더는 `infra/nginx/web-headers.conf`
+- 단위 테스트 15 passed(API 클라이언트 10, 날짜 5), `tsc` 통과, 백엔드 **301 passed**(사진 `hidden` 필드 추가)
+- E2E **5/5 passed**(전체 흐름, 비친구 403, 로그인 문구 동일, 미로그인 차단, AI 추천 확인). AI는 키가 없어 응답을 흉내 냄
+- smoke-stage10 **16/16**, smoke 1~4·6~9 통과(리디자인 전 실행)
+- 변이 확인: 댓글 innerHTML 출력 → Trusted Types가 막아 E2E 실패, 토큰 localStorage 저장 → E2E·smoke 실패, 클라이언트 변이 4종 → 단위 테스트 실패
+- 사용자 요청으로 디자인을 '사진이 주인공' 방향으로 다시 만듦(`docs/05-design.md` 끝 절), 앱 아이콘을 사이다 잔으로 교체. 스크린샷으로 달력·날짜 상세·업로드·로그인 확인
+- GitHub 로그인(GCM)이 만료돼 이번 세션에 사용자가 다시 로그인함
 
 ### 9단계 (2026-12-02)
 - `uv run pytest` (haru_test) → **300 passed** (피드 10, 보안 검토 지적 재현 4)
@@ -187,11 +198,9 @@
 
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
-1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
-   - `origin/main`에 9단계(`feat: 9단계 피드`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage10-frontend`
-2. **10단계(웹 프론트엔드)** 구현: `docs/04-plan.md` 10단계 행, Figma 시안(5절 키), 디자인 방향(`docs/00-requirements.md` 5절: 사이다 느낌, **흰 테두리 둥근 아이콘 금지**). 액세스 토큰은 메모리에만, 401이면 `/auth/refresh`(X-Requested-With) 자동 재발급. nginx `location /`에 정적 파일 + CSP. Playwright E2E(가입→업로드→AI 확인→달력→친구 요청·수락→친구 달력→좋아요·댓글, `<script>` 댓글이 글자로 보이는지). 프레임워크 선택은 큰 결정이면 사용자에게 묻기.
-3. (사용자 몫) Gemini 키를 주면 `.env`에 `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL` 설정 후 본인 사진으로 실제 호출 1회 확인.
+1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main` — 10단계가 merge돼 있으면 `git checkout main && git pull --ff-only && git checkout -b feat/stage11-security`
+2. **11단계(보안 점검·문서)**: `docs/04-plan.md` 11단계 행. pip-audit, npm audit(`scripts/frontend.sh npm audit`), bandit, OWASP ZAP 기본 스캔(Docker 이미지), 이미지 취약점 스캔. 결과 보고서를 `docs/` 아래에 남기고 SECURITY.md 남은 위험 정리
+3. (사용자 몫) Gemini 키를 주면 `.env`에 설정 후 본인 사진으로 실제 호출 1회 확인
 
 ## 8. Skills Review (이번 세션)
 

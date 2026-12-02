@@ -1,0 +1,141 @@
+import { expect, test } from "@playwright/test";
+import { kstToday, newUser, PHOTO } from "./helpers";
+
+const XSS = `<script>alert("xss")</script><img src=x onerror="alert('xss2')">`;
+
+test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 → 친구 달력 → 좋아요·댓글 → 알림", async ({ browser }) => {
+  const today = kstToday();
+
+  // 1) A 가입(자동 로그인)
+  const a = await newUser(browser, "e2ea", "에이");
+
+  // 2) 업로드: AI가 꺼진 개발 환경이므로 '직접 입력' 안내가 나와야 한다
+  await a.page.getByRole("link", { name: "사진 올리기" }).click();
+  await a.page.getByTestId("file-input").setInputFiles(PHOTO);
+  await a.page.getByRole("button", { name: "올리기" }).click();
+  await expect(a.page.getByTestId("ai-disabled")).toBeVisible();
+  await a.page.getByLabel("이름").fill("치즈버거");
+  await a.page.getByRole("radio", { name: "친구 공개" }).click();
+  await a.page.getByRole("button", { name: "기록하기" }).click();
+
+  // 게시 후 그날 상세로 이동
+  await expect(a.page.getByTestId("photo-label")).toHaveText("치즈버거");
+  await expect(a.page.getByTestId("visibility")).toHaveText("친구 공개");
+
+  // 3) 달력: 오늘 칸에 썸네일
+  await a.page.goto("/");
+  const cell = a.page.locator(`[data-date="${today}"]`);
+  await expect(cell.locator("img.thumb")).toBeVisible();
+  // 썸네일은 서명 URL(같은 출처 /haru-photos/)로 실제로 내려받아져야 한다
+  await expect.poll(() => cell.locator("img.thumb").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+
+  // 4) B 가입 → 수락 전에는 A의 친구 공개 사진이 보이지 않는다
+  const b = await newUser(browser, "e2eb", "비이");
+  await b.page.goto(`/u/${a.handle}`);
+  await expect(b.page.getByTestId("profile-name")).toHaveText("에이");
+  await expect(b.page.locator(`[data-date="${today}"] img.thumb`)).toHaveCount(0);
+
+  // B → A 팔로우 요청(친구 화면의 정확히 일치 검색)
+  await b.page.goto("/friends");
+  await b.page.getByLabel("친구 아이디").fill(a.handle);
+  await b.page.getByLabel("친구 아이디").press("Enter");
+  await b.page.getByTestId("search-result").getByRole("button", { name: "팔로우 요청" }).click();
+  await expect(b.page.getByTestId("search-result")).toContainText("요청 보냄");
+
+  // 5) A가 수락
+  await a.page.goto("/friends");
+  const req = a.page.getByTestId("request").filter({ hasText: b.handle });
+  await req.getByRole("button", { name: "수락" }).click();
+  await expect(a.page.getByText("비이님의 요청을 수락했어요.")).toBeVisible();
+
+  // 6) B가 친구 달력에서 A의 사진을 본다
+  await b.page.goto("/friends");
+  await b.page.getByTestId("following").filter({ hasText: a.handle }).click();
+  const friendCell = b.page.locator(`[data-date="${today}"]`);
+  await expect(friendCell.locator("img.thumb")).toBeVisible();
+  await friendCell.click();
+  await expect(b.page.getByTestId("photo-label")).toHaveText("치즈버거");
+
+  // 7) 좋아요
+  await b.page.getByRole("button", { name: "좋아요" }).click();
+  await expect(b.page.getByTestId("like-count")).toHaveText("1");
+
+  // 8) 댓글: 스크립트가 든 댓글이 실행되지 않고 글자 그대로 보여야 한다
+  await b.page.getByRole("textbox", { name: "댓글" }).fill(XSS);
+  await b.page.getByRole("button", { name: "등록" }).click();
+  const comment = b.page.getByTestId("comment").last();
+  await expect(comment.locator(".body")).toHaveText(XSS);
+  await expect(comment.locator("script, img[src='x']")).toHaveCount(0);
+
+  // 새로고침해도(메모리 토큰은 사라짐) 리프레시 쿠키로 다시 로그인되고, 댓글은 여전히 글자로만 보인다
+  await b.page.reload();
+  await expect(b.page.getByTestId("comment").last().locator(".body")).toHaveText(XSS);
+  // 토큰을 브라우저 저장소에 두지 않는다
+  expect(await b.page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  // 리프레시 쿠키는 JS로 읽을 수 없다(httpOnly)
+  expect(await b.page.evaluate(() => document.cookie)).not.toContain("refresh_token");
+
+  // 9) A의 알림: 팔로우 요청·좋아요·댓글
+  await a.page.goto("/notifications");
+  const notes = a.page.getByTestId("notification");
+  await expect(notes.filter({ hasText: "좋아해요" })).toHaveCount(1);
+  await expect(notes.filter({ hasText: "댓글을 남겼어요" })).toHaveCount(1);
+  await expect(notes.filter({ hasText: "팔로우를 요청했어요" })).toHaveCount(1);
+  // 댓글 알림을 누르면 그날 상세로 가고, A(사진 주인)도 그 댓글을 글자로 본다
+  await notes.filter({ hasText: "댓글을 남겼어요" }).click();
+  await expect(a.page.getByTestId("comment").last().locator(".body")).toHaveText(XSS);
+
+  // 보안 감시 결과: CSP 위반·스크립트 실행(대화상자)·JS 오류가 하나도 없어야 한다
+  expect(a.problems).toEqual([]);
+  expect(b.problems).toEqual([]);
+});
+
+test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋아요는 서버가 403)", async ({ browser }) => {
+  const owner = await newUser(browser, "e2ep", "공개주인");
+  await owner.page.getByRole("link", { name: "사진 올리기" }).click();
+  await owner.page.getByTestId("file-input").setInputFiles(PHOTO);
+  await owner.page.getByRole("button", { name: "올리기" }).click();
+  await owner.page.getByLabel("이름").fill("한강 러닝");
+  await owner.page.getByRole("radio", { name: "전체 공개" }).click();
+  await owner.page.getByRole("button", { name: "기록하기" }).click();
+  await expect(owner.page.getByTestId("photo-label")).toHaveText("한강 러닝");
+
+  const viewer = await newUser(browser, "e2ev", "구경꾼");
+  await viewer.page.getByRole("link", { name: "피드" }).click();
+  const post = viewer.page.getByTestId("feed-post").filter({ hasText: "공개주인" }).first();
+  await expect(post).toBeVisible();
+  await post.getByText("한강 러닝").click();
+  await expect(viewer.page.getByTestId("photo-label")).toHaveText("한강 러닝");
+  await expect(viewer.page.getByText("좋아요와 댓글은 친구만 남길 수 있어요")).toBeVisible();
+  await expect(viewer.page.getByRole("button", { name: "좋아요" })).toBeDisabled();
+  await expect(viewer.page.getByRole("textbox", { name: "댓글" })).toHaveCount(0);
+
+  // 화면을 우회해 API를 직접 불러도 서버가 막는다
+  const status = await viewer.page.evaluate(async () => {
+    const r = await fetch("/api/v1/auth/refresh", { method: "POST", headers: { "X-Requested-With": "XMLHttpRequest" } });
+    const { access_token } = await r.json();
+    const feed = await (await fetch("/api/v1/feed/public", { headers: { Authorization: `Bearer ${access_token}` } })).json();
+    const id = feed.photos[0].id;
+    return (await fetch(`/api/v1/photos/${id}/like`, { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } })).status;
+  });
+  expect(status).toBe(403);
+
+  expect(owner.problems).toEqual([]);
+  expect(viewer.problems).toEqual([]);
+});
+
+test("로그인 실패 문구는 아이디 없음/비밀번호 틀림이 같다", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("아이디").fill("no_such_user_zz");
+  await page.getByLabel("비밀번호").fill("whatever-password-1");
+  await page.getByRole("button", { name: "로그인" }).click();
+  const msg = await page.getByRole("alert").textContent();
+  expect(msg).toBe("아이디 또는 비밀번호가 올바르지 않습니다.");
+});
+
+test("로그인하지 않으면 어떤 화면도 볼 수 없다", async ({ page }) => {
+  for (const path of ["/", "/feed", "/friends", "/notifications", "/upload", "/u/someone"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/login$/);
+  }
+});

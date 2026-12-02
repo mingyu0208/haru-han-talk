@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 하루한톡! 앱 아이콘: 사이다 한 잔과 '톡' 터지는 기포. 특정 음료 브랜드의 모양·색 조합은 쓰지 않는다.
+       배경은 아이콘 전체를 채운다(흰 테두리 배지형 금지). 모서리 둥글림은 기기가 알아서 한다. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1fd0a6"/>
+      <stop offset="1" stop-color="#3fb6ec"/>
+    </linearGradient>
+    <linearGradient id="soda" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4fffb" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#c9f5ea" stop-opacity="0.9"/>
+    </linearGradient>
+    <clipPath id="glass"><path d="M150 150 H362 L338 416 Q335 444 307 444 H205 Q177 444 174 416 Z"/></clipPath>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+
+  <!-- 빨대 -->
+  <path d="M300 236 L352 70" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+  <path d="M352 70 L392 58" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- 잔 안 -->
+  <g clip-path="url(#glass)">
+    <rect x="140" y="140" width="232" height="320" fill="#ffffff" fill-opacity="0.16"/>
+    <rect x="140" y="212" width="232" height="250" fill="url(#soda)"/>
+    <!-- 얼음 -->
+    <rect x="196" y="236" width="62" height="62" rx="14" transform="rotate(-14 227 267)" fill="#ffffff" fill-opacity="0.75"/>
+    <rect x="262" y="280" width="54" height="54" rx="12" transform="rotate(12 289 307)" fill="#ffffff" fill-opacity="0.6"/>
+    <!-- 올라가는 기포 -->
+    <g fill="none" stroke="#19c3a0" stroke-width="5">
+      <circle cx="214" cy="392" r="11"/>
+      <circle cx="236" cy="350" r="7"/>
+      <circle cx="296" cy="402" r="9"/>
+      <circle cx="306" cy="362" r="6"/>
+      <circle cx="262" cy="378" r="5"/>
+    </g>
+    <!-- 수면 -->
+    <path d="M140 212 Q200 202 256 212 T372 212" stroke="#ffffff" stroke-width="6" fill="none"/>
+  </g>
+
+  <!-- 잔 테두리와 반사광 -->
+  <path d="M150 150 H362 L338 416 Q335 444 307 444 H205 Q177 444 174 416 Z" fill="none" stroke="#ffffff" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M178 186 L196 400" stroke="#ffffff" stroke-opacity="0.7" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- 잔 위로 '톡' 터지는 기포 -->
+  <g fill="none" stroke="#ffffff" stroke-width="8">
+    <circle cx="212" cy="110" r="18"/>
+    <circle cx="258" cy="66" r="10"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="170" cy="78" r="10"/>
+    <circle cx="214" cy="44" r="6"/>
+    <circle cx="282" cy="112" r="5"/>
+  </g>
+</svg>

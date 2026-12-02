@@ -56,6 +56,7 @@ class PhotoOut(BaseModel):
     id: uuid.UUID
     status: str
     visibility: str
+    hidden: bool  # 숨김 버튼으로 '나만 보기'가 된 상태(원래 나만 보기와 구분). 주인만 이 사진을 봄
     taken_date: date
     date_source: str
     label: str | None
@@ -209,6 +210,7 @@ def _out(request: Request, db: Session, ph: Photo, viewer: User) -> PhotoOut:
         id=ph.id,
         status=ph.status,
         visibility=ph.visibility,
+        hidden=ph.visibility_before_hide is not None,
         taken_date=ph.taken_date,
         date_source=ph.date_source,
         label=ph.label,

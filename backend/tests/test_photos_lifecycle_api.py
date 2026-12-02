@@ -171,6 +171,18 @@ def test_hide_then_unhide_restores_original_visibility(auth_client, original):
     assert r.json()["visibility"] == original  # 두 번 숨겨도 원래 값 유지
 
 
+def test_hidden_flag_distinguishes_hidden_from_originally_private(auth_client):
+    """화면이 '숨김 해제' 버튼을 숨긴 사진에만 보이도록, 숨김 상태를 응답에 알려준다(10단계)."""
+    h = user(auth_client)
+    hid = published(auth_client, h, visibility="public")
+    priv = published(auth_client, h, visibility="private")
+    assert auth_client.post(f"{P}/{hid}/hide", headers=h).json()["hidden"] is True
+    assert auth_client.get(f"{P}/{priv}", headers=h).json()["hidden"] is False
+    day = auth_client.get("/api/v1/users/mingyu_01/days/2026-11-01", headers=h).json()["photos"]
+    assert {p["id"]: p["hidden"] for p in day} == {hid: True, priv: False}
+    assert auth_client.post(f"{P}/{hid}/unhide", headers=h).json()["hidden"] is False
+
+
 def test_hide_others_photo_404(auth_client):
     owner = user(auth_client, "owner_01")
     attacker = user(auth_client, "attacker_01")

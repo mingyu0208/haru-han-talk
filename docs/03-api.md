@@ -100,6 +100,7 @@
 // label 1~50자, memo ≤ 500자(줄바꿈 외 제어문자 금지), visibility: public|followers|private
 // PATCH /photos/{id}: 같은 필드를 골라서 보냄. visibility를 직접 정하면 숨김 상태는 해제
 // hide: 나만 보기로 바꾸고 원래 값 저장(두 번 숨겨도 원래 값 유지). unhide: 원래 값 복원
+// 응답의 hidden: 숨김 버튼으로 나만 보기가 된 상태면 true(처음부터 나만 보기면 false). 화면은 이 값으로 "숨기기/다시 보이기"를 고른다
 
 // AI 분석(5단계): 업로드 응답 후 백그라운드에서 실행. ai.status 는
 //   disabled(AI 꺼짐) | pending(분석 중) | done | low_confidence(< 0.6) | failed(타임아웃·오류·형식 깨짐)
@@ -123,7 +124,7 @@
 // 화면에서 count > 1 이면 "+{count-1}" 표시. 대표 사진 = 그날 가장 최근 올린 사진
 // month 형식 YYYY-MM(아니면 422). 없는·탈퇴한 handle → 404 USER_NOT_FOUND
 // 볼 수 있는 사진(app/authz.py): 주인=전부, 친구(주인이 수락한 팔로워)=public·followers, 그 밖=public, 차단=없음
-// GET /users/{handle}/days/{date} → { date, photos: [ {id,label,memo,visibility,categories:[{id,name}],image_url,thumb_url} ] }
+// GET /users/{handle}/days/{date} → { date, photos: [ {id,label,memo,visibility,categories:[{id,name}],image_url,thumb_url,hidden,like_count,comment_count,liked_by_me} ] }
 // 좋아요·댓글 수는 8단계, 사진 목록 탭(커서)은 7단계에서 추가
 ```
 
