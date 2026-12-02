@@ -114,7 +114,32 @@
 | EXIF 시각에는 시간대가 없음 | 카메라 설정 시간을 그대로 사용 | 사용자가 6단계 확정 화면에서 날짜를 고칠 수 있게 함 |
 | 저장소 계정 권한에 Admin 포함 | 앱이 첫 업로드 때 버킷을 만듦 | 1단계 남은 위험과 같음. 배포 시 버킷을 미리 만들고 권한 축소 |
 
-## AI 공급자 (5단계 예정)
+## 5단계: AI 인식
+
+공급자: Gemini API 무료 등급(선택 근거·제약은 아래 "AI 공급자" 절).
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 5-1 | 사진의 위치정보(GPS)가 외부 AI 회사로 전송 | AI에는 EXIF를 지운 저장본(4-2)만 보낸다 | `test_ai_receives_only_exif_stripped_image` |
+| 5-2 | AI 응답을 그대로 믿어 이상한 값 저장(형식 깨짐, 범위 밖 신뢰도, 제어문자 라벨, 거대한 응답) | AI 출력은 신뢰하지 않는 입력: 10KB 상한, JSON 객체·라벨 1~50자·제어문자 금지·신뢰도 0~1 검사. 틀리면 `failed` | `test_malformed_output_rejected`, `test_huge_output_rejected`, `test_malformed_reply_marks_failed` |
+| 5-3 | AI가 남의 카테고리 id를 추천(프롬프트 조작·환각) → 남의 데이터와 연결 | 내 카테고리 id만 남기고 버림. 최대 3개. 연결 자체도 DB 복합 FK가 거부(3-2) | `test_others_category_ids_removed`, `test_non_uuid_category_ids_dropped_and_capped` |
+| 5-4 | AI 장애·지연으로 업로드가 멈춤 | 업로드 응답 후 백그라운드에서 분석. 호출 20초 타임아웃, 모든 오류는 `failed` → 사용자가 직접 입력. AI 호출 중 DB 트랜잭션을 열어 두지 않음 | `test_timeout_marks_failed` |
+| 5-5 | 분석이 끝나기 전에 사용자가 확정한 값을 AI 결과가 덮어씀 | 결과 저장 시 행을 잠그고 `draft`·`pending`일 때만 반영 | 코드 검토(확정 기능은 6단계에서 테스트 추가 예정) |
+| 5-6 | API 키 유출(로그·URL) | 키는 서버 환경변수(SecretStr)에만. 요청 시 URL이 아닌 `x-goog-api-key` 헤더로 보냄 | `test_gemini_request_shape_and_key_in_header_not_url` |
+| 5-7 | 잘못된 AI 설정으로 조용히 오동작 | `gemini`인데 키·모델이 없거나, 미구현 공급자(ollama·claude)면 서버가 시작을 거부. 기본값은 `disabled`(호출 없음) | `test_gemini_requires_key_and_model`, `test_unimplemented_providers_rejected_at_startup`, `test_disabled_by_default_makes_no_call` |
+
+테스트가 결함을 잡는지 확인(2026-12-02): 남의 카테고리 필터·신뢰도 기준·타임아웃 처리·신뢰도 범위 검사·라벨 제어문자 검사를 각각 제거하면 해당 테스트가 실패함.
+
+### 5단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| **실제 Gemini 호출은 검증 안 됨** | API 키가 없어 가짜 서버로 요청 형식·응답 해석만 확인 | 키를 받으면 개발자 본인 사진으로 1회 실제 호출 확인 |
+| 사진 속 글자·카테고리 이름을 이용한 프롬프트 조작 | AI 모델의 성질 | 결과는 추천일 뿐이고 형식·소유권 검증을 통과해야 저장. 영향은 본인 사진의 추천값에 한정 |
+| 백그라운드 작업은 서버가 재시작되면 사라짐(`pending`에 머묾) | 별도 작업 큐 없음 | 사용자는 직접 입력해 확정 가능. 사용자가 늘면 작업 큐 도입 |
+| AI 요청 비용·한도 | 무료 등급 한도 | 업로드 rate limit(시간당 30장)이 AI 호출 수의 상한 |
+
+## AI 공급자
 
 - 선택: Gemini API 무료 등급
 - 위험: 무료 등급의 입력·출력은 Google 제품 개선에 쓰이고 사람이 검토할 수 있다. 다른 사용자의 사진을 보내면 제3자 제공 문제가 된다.

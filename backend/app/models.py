@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import CHAR, REAL, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -71,6 +71,9 @@ class Photo(Base):
     ai_status: Mapped[str] = mapped_column(String(20), default="pending")
     ai_label: Mapped[str | None] = mapped_column(String(50))
     ai_confidence: Mapped[float | None] = mapped_column(REAL)
+    ai_category_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), default=list
+    )
     visibility: Mapped[str] = mapped_column(String(10), default="private")
     visibility_before_hide: Mapped[str | None] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(10), default="draft")
