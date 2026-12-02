@@ -27,10 +27,19 @@ HTTP_CODES = {
 class AppError(Exception):
     """의도한 에러. code/message는 사용자에게 그대로 보여도 되는 값만 넣는다."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+        **extra,
+    ) -> None:
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = headers
+        self.extra = extra
 
 
 def _body(request: Request, code: str, message: str, **extra) -> dict:
@@ -51,7 +60,11 @@ def internal_error_response(request: Request) -> JSONResponse:
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError):
-        return JSONResponse(_body(request, exc.code, exc.message), status_code=exc.status_code)
+        return JSONResponse(
+            _body(request, exc.code, exc.message, **exc.extra),
+            status_code=exc.status_code,
+            headers=exc.headers,
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException):

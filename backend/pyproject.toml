@@ -12,6 +12,8 @@ dependencies = [
     "pydantic-settings>=2.16",
     "redis>=8.2",
     "boto3>=1.44",
+    "argon2-cffi>=25.1",
+    "pyjwt>=2.10",
 ]
 
 [dependency-groups]
@@ -19,6 +21,7 @@ dev = [
     "pytest>=9.2",
     "httpx>=0.29",
     "ruff>=0.17",
+    "fakeredis>=2.41.0",
 ]
 
 [tool.uv]
@@ -26,7 +29,8 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -rs"
+markers = ["db: 실제 PostgreSQL이 필요한 통합 테스트 (TEST_DATABASE_URL 필요)"]
 
 [tool.ruff]
 line-length = 100

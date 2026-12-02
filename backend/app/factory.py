@@ -1,12 +1,14 @@
 import logging
 
+import redis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health
+from app.api import auth, health
 from app.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import SecurityHeadersMiddleware
+from app.db import make_session_factory
 
 API_PREFIX = "/api/v1"
 
@@ -26,6 +28,11 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.state.settings = settings
     app.state.readiness_checks = health.build_checks(settings)
+    # 둘 다 실제 연결은 첫 사용 시점에 한다(앱 생성만으로는 접속하지 않음).
+    app.state.session_factory = make_session_factory(settings.database_url.get_secret_value())
+    app.state.redis = redis.Redis.from_url(
+        settings.redis_url.get_secret_value(), socket_timeout=2, socket_connect_timeout=2
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -38,4 +45,5 @@ def create_app(settings: Settings) -> FastAPI:
     register_error_handlers(app)
 
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(auth.router, prefix=API_PREFIX)
     return app
