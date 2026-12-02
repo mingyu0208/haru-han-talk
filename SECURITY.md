@@ -220,6 +220,28 @@
 
 테스트가 결함을 잡는지 확인(2026-12-02): 친구 공개를 피드에 포함·차단 조건 제거·커서 경계 `<=` → 각각 실패.
 
+## 10단계: 프론트엔드(PWA)
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 10-1 | XSS로 토큰 탈취 | access 토큰은 메모리에만(localStorage·sessionStorage 사용 안 함). refresh 토큰은 httpOnly·Secure 쿠키(경로 `/api/v1/auth`)라 스크립트가 읽지 못함 | E2E: 새로고침 후에도 로그인 유지 + 두 저장소 비어 있음 + `document.cookie`에 refresh 없음. `smoke-stage10.sh`: JS 번들에 저장소 사용 없음 |
+| 10-2 | 댓글·라벨·메모에 넣은 스크립트 실행 | 모두 React 텍스트로만 출력(innerHTML 계열 미사용). CSP `script-src 'self'`(인라인 스크립트 없음) + `require-trusted-types-for 'script'` | E2E: `<script>`·`<img onerror>` 댓글이 글자 그대로 보임, CSP·Trusted Types 위반 콘솔 메시지가 나오면 실패 |
+| 10-3 | refresh 엔드포인트 CSRF | refresh는 `X-Requested-With` 헤더 필수(서버 검사, 2단계) + SameSite 쿠키. 화면은 같은 출처에서만 호출 | `client.test.ts` (헤더 누락 시 실패) |
+| 10-4 | 401 폭주·무한 재시도 | refresh는 한 번에 하나만(single-flight), 요청당 재시도 1회, 실패하면 로그아웃 처리 | `client.test.ts` |
+| 10-5 | 서비스 워커가 남의 사진·API 응답을 캐시해 로그아웃 뒤에도 남김 | SW는 `/api/`·`/haru-photos/`를 건너뜀. 캐시는 앱 껍데기(`/assets/`, 첫 화면)만 | `public/sw.js` 코드 검토 |
+| 10-6 | 클릭재킹·정보 노출 | `X-Frame-Options DENY`, `Referrer-Policy no-referrer`, nosniff, COOP, Permissions-Policy. 소스맵 배포 안 함, 이미지 `data:` URI 금지 | `smoke-stage10.sh` (16개 항목) |
+| 10-7 | 화면만 막고 서버는 허용 | 친구 아님·나만 보기 등은 화면에서 안내만 하고 판단은 서버가 함 | E2E: 친구 아닌 사람이 API로 직접 좋아요 → 403 |
+
+테스트가 결함을 잡는지 확인(2026-12-03): 댓글을 `dangerouslySetInnerHTML`로 출력 → Trusted Types가 막아 E2E 실패. 토큰을 localStorage에 저장 → E2E와 smoke 모두 실패. single-flight 제거·무한 재시도·CSRF 헤더 제거·refresh 실패 후 토큰 유지 → 단위 테스트 각각 실패.
+
+### 10단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| AI 인식 E2E는 AI 응답을 흉내 낸 것 | Gemini 키가 아직 없음 | 키를 받으면 실제 호출로 한 번 확인 |
+| 서비스 워커 캐시 정책은 자동 테스트가 없음 | 프로덕션 빌드에서만 등록됨 | 배포 단계에서 오프라인·로그아웃 시나리오 수동 확인 |
+| 탭을 새로 열 때마다 refresh 호출 | 토큰을 저장소에 두지 않은 대가 | refresh 회전·재사용 탐지(2단계)로 충분하다고 판단 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

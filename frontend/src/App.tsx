@@ -1,0 +1,69 @@
+import { Navigate, Outlet, Route, Routes, useParams } from "react-router";
+import { AuthProvider, useAuth } from "./auth";
+import { Splash } from "./components/Splash";
+import { TabBar } from "./components/TabBar";
+import { CalendarPage } from "./pages/CalendarPage";
+import { DayPage } from "./pages/DayPage";
+import { FeedPage } from "./pages/FeedPage";
+import { FriendsPage } from "./pages/FriendsPage";
+import { Login } from "./pages/Login";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { Signup } from "./pages/Signup";
+import { UploadPage } from "./pages/UploadPage";
+
+/** 모든 화면은 로그인 필요(요구사항: 비로그인 접근 없음). 서버도 401로 막는다. */
+function RequireAuth() {
+  const { state } = useAuth();
+  if (state.status === "loading") return <Splash />;
+  if (state.status === "out") return <Navigate to="/login" replace />;
+  return <Outlet />;
+}
+
+function GuestOnly() {
+  const { state } = useAuth();
+  if (state.status === "loading") return <Splash />;
+  if (state.status === "in") return <Navigate to="/" replace />;
+  return <Outlet />;
+}
+
+function WithTabs() {
+  return (
+    <>
+      <Outlet />
+      <TabBar />
+    </>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <div className="app">
+        <Routes>
+          <Route element={<GuestOnly />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+          </Route>
+          <Route element={<RequireAuth />}>
+            <Route element={<WithTabs />}>
+              <Route path="/" element={<CalendarPage />} />
+              <Route path="/u/:handle" element={<OtherCalendar />} />
+              <Route path="/feed" element={<FeedPage />} />
+              <Route path="/friends" element={<FriendsPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+            </Route>
+            <Route path="/u/:handle/day/:date" element={<DayPage />} />
+            <Route path="/upload" element={<UploadPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+    </AuthProvider>
+  );
+}
+
+/** 사람이 바뀌면 화면 상태(탭·필터)를 새로 시작한다. */
+function OtherCalendar() {
+  const { handle } = useParams();
+  return <CalendarPage key={handle} />;
+}

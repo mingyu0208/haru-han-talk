@@ -1,0 +1,41 @@
+import type { ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { Icon } from "./Icon";
+
+export function Avatar({ name, size }: { name: string; size?: "sm" | "lg" }) {
+  // 첫 글자만(프로필 사진 기능 없음). 글자로 렌더링되므로 이스케이프는 React가 한다.
+  return <span className={size ? `avatar ${size}` : "avatar"}>{Array.from(name)[0] ?? "?"}</span>;
+}
+
+export function BackBar({ children, right }: { children?: ReactNode; right?: ReactNode }) {
+  const nav = useNavigate();
+  return (
+    <div className="bar">
+      <button className="icon-btn" aria-label="뒤로" onClick={() => nav(-1)}>
+        <Icon name="chevron-left" size={26} />
+      </button>
+      <div className="grow">{children}</div>
+      {right}
+    </div>
+  );
+}
+
+export function Loading() {
+  return <p className="meta" role="status">불러오는 중…</p>;
+}
+
+export function ErrorBox({ text }: { text: string }) {
+  return <p className="error" role="alert">{text}</p>;
+}
+
+export function Section({ title, count, action, children }: { title: string; count?: number; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="section">
+      <div className="section-head">
+        <h2>{title}{count != null && count > 0 && <span className="count">{count}</span>}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}

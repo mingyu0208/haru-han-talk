@@ -1,0 +1,88 @@
+// 백엔드 응답 형식 (backend/app/api/*.py 의 pydantic 모델과 같게 유지)
+
+export type Visibility = "public" | "followers" | "private";
+export type AiStatus = "pending" | "done" | "low_confidence" | "failed" | "disabled";
+
+export type Me = { id: string; handle: string; display_name: string };
+export type UserRef = { handle: string; display_name: string };
+export type Category = { id: string; name: string; is_system: boolean };
+
+export type UploadedPhoto = {
+  id: string;
+  status: string;
+  ai_status: AiStatus;
+  taken_date: string;
+  date_source: string;
+  thumb_url: string;
+};
+
+export type Photo = {
+  id: string;
+  status: "draft" | "published";
+  visibility: Visibility;
+  hidden: boolean;
+  taken_date: string;
+  date_source: string;
+  label: string | null;
+  memo: string | null;
+  width: number;
+  height: number;
+  category_ids: string[];
+  ai: { status: AiStatus; label: string | null; confidence: number | null; suggested_category_ids: string[] } | null;
+  image_url: string;
+  thumb_url: string;
+};
+
+export type CalendarDay = { date: string; count: number; cover_thumb_url: string };
+
+export type DayPhoto = {
+  id: string;
+  label: string | null;
+  memo: string | null;
+  visibility: Visibility;
+  hidden: boolean; // 숨김 버튼으로 나만 보기가 된 상태(원래 나만 보기와 구분)
+  categories: { id: string; name: string }[];
+  image_url: string;
+  thumb_url: string;
+  like_count: number;
+  comment_count: number;
+  liked_by_me: boolean;
+};
+
+export type FollowStatus = "none" | "pending" | "accepted";
+export type Profile = {
+  handle: string;
+  display_name: string;
+  relation: { i_follow: FollowStatus; follows_me: FollowStatus };
+  counts: { followers: number; following: number };
+};
+
+export type FollowRequest = { id: string; handle: string; display_name: string; created_at: string };
+
+export type Comment = {
+  id: string;
+  author: UserRef;
+  body: string | null;
+  deleted: boolean;
+  created_at: string;
+};
+
+export type Notification = {
+  id: string;
+  type: "follow_request" | "follow_accepted" | "like" | "comment";
+  actor: UserRef;
+  photo_id: string | null;
+  comment_id: string | null;
+  read: boolean;
+  created_at: string;
+};
+
+export type ListPhoto = { id: string; taken_date: string; label: string | null; thumb_url: string };
+export type FeedPhoto = ListPhoto & { owner: UserRef };
+export type Page<K extends string, T> = { [k in K]: T[] } & { next_cursor: string | null };
+
+export const VISIBILITY_LABEL: Record<Visibility, string> = {
+  public: "전체 공개",
+  followers: "친구 공개",
+  private: "나만 보기",
+};

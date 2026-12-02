@@ -47,6 +47,8 @@ class DayPhoto(BaseModel):
     label: str | None
     memo: str | None
     visibility: str
+    # 숨김 버튼으로 '나만 보기'가 된 상태. 나만 보기 사진은 주인에게만 나오므로 남에게는 늘 False
+    hidden: bool
     categories: list[CategoryRef]
     image_url: str
     thumb_url: str
@@ -395,6 +397,7 @@ def day_detail(
                 label=p.label,
                 memo=p.memo,
                 visibility=p.visibility,
+                hidden=p.visibility_before_hide is not None,
                 categories=cats[p.id],
                 image_url=storage.presign(p.storage_key),
                 thumb_url=storage.presign(p.thumb_key),
