@@ -1,0 +1,140 @@
+# 02. ERD
+
+요구 테이블(users, friendships, photos, categories, photo_categories, likes, comments)에 보안·기능상 필요한 `blocks`, `refresh_tokens`, `notifications`를 추가했다.
+- `friendships`는 승인제 단방향 팔로우이므로 의미상 "follows"다. 이름은 요구사항대로 `friendships`를 유지한다.
+
+```mermaid
+erDiagram
+    users ||--o{ friendships : "follower"
+    users ||--o{ friendships : "followee"
+    users ||--o{ blocks : ""
+    users ||--o{ refresh_tokens : ""
+    users ||--o{ categories : "owns"
+    users ||--o{ photos : "owns"
+    photos ||--o{ photo_categories : ""
+    categories ||--o{ photo_categories : ""
+    photos ||--o{ likes : ""
+    users ||--o{ likes : ""
+    photos ||--o{ comments : ""
+    users ||--o{ comments : "writes"
+    users ||--o{ notifications : "receives"
+
+    users {
+        uuid id PK
+        varchar handle UK "4~20자, 소문자·숫자·_"
+        varchar display_name "1~20자"
+        text password_hash "argon2id"
+        timestamptz created_at
+        timestamptz deleted_at "탈퇴(소프트 삭제)"
+    }
+    refresh_tokens {
+        uuid id PK
+        uuid user_id FK
+        char token_hash "SHA-256, 원문 저장 안 함"
+        uuid family_id "재사용 탐지 시 가족 전체 폐기"
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    friendships {
+        uuid id PK
+        uuid follower_id FK "팔로우 하는 사람"
+        uuid followee_id FK "팔로우 받는 사람"
+        varchar status "pending | accepted"
+        timestamptz created_at
+        timestamptz accepted_at
+    }
+    blocks {
+        uuid blocker_id PK,FK
+        uuid blocked_id PK,FK
+        timestamptz created_at
+    }
+    categories {
+        uuid id PK
+        uuid owner_id FK
+        varchar name "1~20자"
+        boolean is_system "미분류 = true, 삭제 불가"
+        timestamptz created_at
+    }
+    photos {
+        uuid id PK
+        uuid owner_id FK
+        varchar storage_key "랜덤 UUID, 원본 파일명 미사용"
+        varchar thumb_key
+        int width
+        int height
+        date taken_date "KST 기준 달력 날짜"
+        varchar date_source "exif | upload | manual"
+        varchar label "사용자가 확정한 이름"
+        varchar memo "최대 500자"
+        varchar ai_status "pending | done | low_confidence | failed | disabled"
+        varchar ai_label
+        real ai_confidence
+        varchar visibility "public | followers | private"
+        varchar visibility_before_hide "숨김 해제 시 복원용"
+        varchar status "draft | published"
+        timestamptz created_at
+        timestamptz deleted_at
+    }
+    photo_categories {
+        uuid photo_id PK,FK
+        uuid category_id PK,FK
+        uuid owner_id FK "복합 FK로 주인 일치 강제"
+    }
+    likes {
+        uuid user_id PK,FK
+        uuid photo_id PK,FK
+        timestamptz created_at
+    }
+    comments {
+        uuid id PK
+        uuid photo_id FK
+        uuid author_id FK
+        varchar body "1~300자, 원문 저장 · 출력 시 이스케이프"
+        timestamptz created_at
+        timestamptz deleted_at
+    }
+    notifications {
+        uuid id PK
+        uuid recipient_id FK
+        uuid actor_id FK
+        varchar type "follow_request | follow_accepted | like | comment"
+        uuid photo_id "nullable"
+        uuid comment_id "nullable"
+        timestamptz read_at
+        timestamptz created_at
+    }
+```
+
+## 무결성 제약 (DB 레벨)
+
+애플리케이션 버그가 있어도 DB가 마지막 방어선이 되도록 한다.
+
+| 제약 | 목적 |
+|---|---|
+| `friendships UNIQUE(follower_id, followee_id)`, `CHECK(follower_id <> followee_id)` | 중복 요청, 자기 자신 팔로우 방지 |
+| `blocks CHECK(blocker_id <> blocked_id)` | |
+| `categories UNIQUE(owner_id, name)` | 같은 이름 카테고리 중복 방지 |
+| `categories UNIQUE(id, owner_id)`, `photos UNIQUE(id, owner_id)` | 복합 FK의 대상 |
+| `photo_categories FOREIGN KEY(photo_id, owner_id) → photos(id, owner_id)` 와 `FOREIGN KEY(category_id, owner_id) → categories(id, owner_id)` | **남의 카테고리를 내 사진에 붙이는 IDOR를 DB가 거부** |
+| `likes PK(user_id, photo_id)` | 좋아요 중복 방지 |
+| `CHECK(visibility IN (...))`, `CHECK(status IN (...))` | 잘못된 상태값 방지 |
+| `char_length` CHECK (memo ≤ 500, body ≤ 300 등) | 입력 검증 이중화 |
+
+## 인덱스
+
+| 인덱스 | 사용처 |
+|---|---|
+| `photos(owner_id, taken_date) WHERE deleted_at IS NULL AND status='published'` | 월간 달력 조회 |
+| `photos(created_at DESC) WHERE visibility='public' AND ...` | 전체 공개 피드 (커서 페이지네이션) |
+| `friendships(followee_id, status)` | 팔로워 목록, 권한 검사 |
+| `comments(photo_id, created_at)` | 상세 화면 댓글 |
+| `notifications(recipient_id, created_at DESC)` | 알림 목록 |
+
+## 삭제 정책
+
+| 대상 | 방식 |
+|---|---|
+| 사진 | 소프트 삭제 후 저장소 파일은 즉시 삭제 (개인정보) |
+| 카테고리 | 하드 삭제. 연결이 끊겨 카테고리가 없어진 사진은 `미분류`에 연결 (트랜잭션 1개로) |
+| 댓글 | 소프트 삭제 ("삭제된 댓글입니다" 표시) |
+| 차단 | 차단 시 양방향 `friendships` 행 삭제 |

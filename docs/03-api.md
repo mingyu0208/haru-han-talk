@@ -1,0 +1,145 @@
+# 03. API 명세
+
+- Base URL: `/api/v1`
+- 인증: `Authorization: Bearer <access_token>` (표시 🔒). 리프레시 토큰은 httpOnly 쿠키.
+- 권한 없는 리소스는 존재 여부를 숨기기 위해 **404**로 응답한다. (볼 수는 있지만 상호작용이 금지된 경우만 403)
+- 에러 형식: `{"error": {"code": "PHOTO_NOT_FOUND", "message": "..."}}` (스택트레이스·SQL 노출 금지)
+- 목록은 커서 기반 페이지네이션: `?cursor=...&limit=20` (limit 최대 50)
+- 📏 = Rate limit 적용
+
+## 1. 인증
+
+| 메서드 | 경로 | 설명 | 권한 / 제한 |
+|---|---|---|---|
+| POST | `/auth/signup` | 회원가입 | 📏 IP당 시간당 5회 |
+| POST | `/auth/login` | 로그인 | 📏 아이디+IP당 분당 5회, 시간당 20회 |
+| POST | `/auth/refresh` | 액세스 토큰 재발급 + 리프레시 교체 | 쿠키 + `X-Requested-With` 헤더 필수(CSRF 방어) |
+| POST | `/auth/logout` | 현재 리프레시 토큰 폐기 | 🔒 |
+
+```jsonc
+// POST /auth/signup
+{ "handle": "mingyu_01", "display_name": "민규", "password": "..." }
+// 201
+{ "user": { "id": "uuid", "handle": "mingyu_01", "display_name": "민규" } }
+// 비밀번호: 10~72자, 유출 비밀번호 상위 목록에 있으면 거부
+
+// POST /auth/login
+{ "handle": "mingyu_01", "password": "..." }
+// 200 + Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth
+{ "access_token": "jwt", "expires_in": 900 }
+// 401 (아이디가 없든 비밀번호가 틀리든 같은 메시지): {"error":{"code":"INVALID_CREDENTIALS"}}
+```
+
+## 2. 사용자
+
+| 메서드 | 경로 | 설명 | 권한 |
+|---|---|---|---|
+| GET | `/me` | 내 정보 | 🔒 |
+| PATCH | `/me` | 표시 이름 변경 | 🔒 |
+| GET | `/users/{handle}` | 프로필 + 내 관계 상태 | 🔒 차단 관계면 404 |
+| GET | `/users/search?handle=xxx` | 아이디 **정확히 일치** 검색 | 🔒 📏 분당 30회 |
+
+```jsonc
+// GET /users/minji
+{ "handle": "minji", "display_name": "민지",
+  "relation": { "i_follow": "accepted|pending|none", "follows_me": "accepted|pending|none" },
+  "counts": { "followers": 12, "following": 8 } }
+```
+
+## 3. 카테고리 (모두 본인 것만)
+
+| 메서드 | 경로 | 설명 | 권한 |
+|---|---|---|---|
+| GET | `/me/categories` | 내 카테고리 목록 | 🔒 |
+| POST | `/me/categories` | 추가 `{name}` | 🔒 최대 50개 |
+| PATCH | `/me/categories/{id}` | 이름 변경 | 🔒 주인만, 미분류 불가 |
+| DELETE | `/me/categories/{id}` | 삭제 → 사진은 미분류로 | 🔒 주인만, 미분류 불가 |
+
+- 남의 카테고리 id를 넣으면 404.
+
+## 4. 사진
+
+| 메서드 | 경로 | 설명 | 권한 / 제한 |
+|---|---|---|---|
+| POST | `/photos` | 업로드 (multipart `files[]`, 최대 5장) → draft 생성 | 🔒 📏 시간당 30장 |
+| GET | `/photos/{id}` | 사진 상세 (AI 결과, 서명 URL 포함) | 🔒 `can_view` |
+| POST | `/photos/{id}/confirm` | AI 결과 확인·수정 후 게시 | 🔒 주인, draft만 |
+| PATCH | `/photos/{id}` | 라벨·메모·날짜·카테고리·공개범위 수정 | 🔒 주인 |
+| POST | `/photos/{id}/hide` | 숨김 (= 나만 보기로 전환) | 🔒 주인 |
+| POST | `/photos/{id}/unhide` | 숨김 해제 (이전 공개범위 복원) | 🔒 주인 |
+| DELETE | `/photos/{id}` | 삭제 | 🔒 주인 |
+
+```jsonc
+// POST /photos → 201
+{ "photos": [ { "id": "uuid", "status": "draft", "ai_status": "pending",
+                "taken_date": "2026-12-01", "date_source": "exif",
+                "thumb_url": "https://.../signed?...(5분)" } ] }
+// 400 INVALID_IMAGE_TYPE  : 매직바이트가 JPEG/PNG/WEBP/HEIC가 아님
+// 413 FILE_TOO_LARGE      : 10MB 초과
+// 400 IMAGE_TOO_MANY_PIXELS : 4천만 픽셀 초과 (압축 폭탄 방지)
+
+// GET /photos/{id} (주인, draft 상태)
+{ "id": "uuid", "status": "draft",
+  "ai": { "status": "done", "label": "치즈버거", "confidence": 0.91,
+          "suggested_category_ids": ["uuid-햄버거"] },
+  "image_url": "...", "taken_date": "2026-12-01" }
+
+// POST /photos/{id}/confirm
+{ "label": "치즈버거", "category_ids": ["uuid"], "memo": "점심",
+  "taken_date": "2026-12-01", "visibility": "followers" }
+// category_ids 1개 이상 필수, 모두 내 카테고리여야 함
+```
+
+## 5. 달력
+
+| 메서드 | 경로 | 설명 | 권한 |
+|---|---|---|---|
+| GET | `/users/{handle}/calendar?month=2026-12&category_id=` | 월간 달력 | 🔒 결과는 `can_view`인 사진만 |
+| GET | `/users/{handle}/days/{date}` | 날짜 상세 (사진 목록·라벨·카테고리·메모·좋아요 수·댓글 수) | 🔒 동일 |
+| GET | `/users/{handle}/photos?cursor=` | 사진 목록 탭 | 🔒 동일 |
+
+- 내 달력도 `/users/{내handle}/calendar`를 쓴다. 서버는 handle이 무엇이든 **토큰의 사용자 기준으로** 볼 수 있는 사진만 거른다. 그래서 handle을 바꿔도 권한 밖 사진은 절대 나오지 않는다.
+
+```jsonc
+// GET /users/minji/calendar?month=2026-12
+{ "month": "2026-12",
+  "days": [ { "date": "2026-12-01", "cover_thumb_url": "...", "count": 3 } ] }
+// 화면에서 count > 1 이면 "+{count-1}" 표시
+```
+
+## 6. 좋아요·댓글
+
+| 메서드 | 경로 | 설명 | 권한 / 제한 |
+|---|---|---|---|
+| PUT | `/photos/{id}/like` | 좋아요 (멱등) | 🔒 `can_interact` |
+| DELETE | `/photos/{id}/like` | 좋아요 취소 | 🔒 `can_interact` |
+| GET | `/photos/{id}/comments?cursor=` | 댓글 목록 | 🔒 `can_view` |
+| POST | `/photos/{id}/comments` | 댓글 작성 `{body}` | 🔒 `can_interact` 📏 분당 10회 |
+| DELETE | `/comments/{id}` | 댓글 삭제 | 🔒 작성자 또는 사진 주인 |
+
+- 전체 공개 사진을 친구가 아닌 사람이 좋아요·댓글 하려 하면 **403 FRIENDS_ONLY**.
+
+## 7. 팔로우·차단
+
+| 메서드 | 경로 | 설명 | 권한 / 제한 |
+|---|---|---|---|
+| POST | `/users/{handle}/follow` | 팔로우 요청 (pending) | 🔒 📏 시간당 30회, 차단 관계면 404 |
+| DELETE | `/users/{handle}/follow` | 언팔로우 / 요청 취소 | 🔒 |
+| GET | `/me/follow-requests` | 받은 요청 목록 | 🔒 |
+| POST | `/me/follow-requests/{id}/accept` | 수락 | 🔒 요청 받은 사람만 |
+| POST | `/me/follow-requests/{id}/reject` | 거절 | 🔒 요청 받은 사람만 |
+| GET | `/me/following` | 친구 목록 탭 (내가 팔로우 중, 수락됨) | 🔒 |
+| GET | `/me/followers` | 내 팔로워 | 🔒 |
+| DELETE | `/me/followers/{handle}` | 팔로워 삭제 | 🔒 |
+| POST | `/users/{handle}/block` | 차단 (양방향 팔로우 해제) | 🔒 |
+| DELETE | `/users/{handle}/block` | 차단 해제 | 🔒 |
+| GET | `/me/blocks` | 차단 목록 | 🔒 |
+
+## 8. 피드·알림
+
+| 메서드 | 경로 | 설명 | 권한 |
+|---|---|---|---|
+| GET | `/feed/public?cursor=` | 전체 공개 피드 (차단 관계 제외) | 🔒 |
+| GET | `/me/notifications?cursor=` | 알림 목록 | 🔒 본인 |
+| POST | `/me/notifications/read` | 읽음 처리 `{ids}` 또는 전체 | 🔒 본인 것만 |
+| GET | `/me/notifications/unread-count` | 안 읽은 수 | 🔒 |
