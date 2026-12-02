@@ -54,6 +54,11 @@ class Settings(BaseSettings):
         if "*" in self.cors_origin_list:
             raise ValueError("CORS_ORIGINS에 '*'를 쓸 수 없습니다(쿠키 인증과 함께 쓰면 위험).")
 
+        if self.ai_provider in ("ollama", "claude"):
+            raise ValueError(
+                f"AI_PROVIDER={self.ai_provider} 는 아직 지원하지 않습니다(disabled|gemini)."
+            )
+
         if self.ai_provider == "gemini" and not (self.gemini_api_key and self.gemini_model):
             raise ValueError("AI_PROVIDER=gemini 이면 GEMINI_API_KEY와 GEMINI_MODEL이 필요합니다.")
 

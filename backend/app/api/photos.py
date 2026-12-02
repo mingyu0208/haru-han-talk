@@ -8,11 +8,12 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.runner import analyze_photo
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.core.errors import AppError
 from app.core.time import kst_today
@@ -87,6 +88,7 @@ def _process_all(files: list[UploadFile]) -> list[Processed]:
 @router.post("", status_code=201, response_model=UploadOut)
 def upload_photos(
     request: Request,
+    background: BackgroundTasks,
     files: Annotated[list[UploadFile], File()],
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -97,8 +99,8 @@ def upload_photos(
     processed = _process_all(files)
 
     storage = request.app.state.storage
-    settings = request.app.state.settings
-    ai_status = "disabled" if settings.ai_provider == "disabled" else "pending"
+    provider = request.app.state.ai_provider
+    ai_status = "disabled" if provider is None else "pending"
     stored: list[str] = []
     photos: list[Photo] = []
     try:
@@ -131,6 +133,11 @@ def upload_photos(
             except Exception:
                 log.exception("저장소 정리 실패 key=%s", key)
         raise AppError(503, "STORAGE_UNAVAILABLE", "잠시 후 다시 시도해 주세요.") from None
+
+    if provider is not None:  # 응답을 보낸 뒤 분석한다(업로드는 AI를 기다리지 않음)
+        factory = request.app.state.session_factory
+        for ph, p in zip(photos, processed, strict=True):
+            background.add_task(analyze_photo, factory, provider, ph.id, p.image)
 
     return UploadOut(
         photos=[
@@ -172,7 +179,12 @@ def get_photo(
         memo=ph.memo,
         width=ph.width,
         height=ph.height,
-        ai=AiOut(status=ph.ai_status, label=ph.ai_label, confidence=ph.ai_confidence),
+        ai=AiOut(
+            status=ph.ai_status,
+            label=ph.ai_label,
+            confidence=ph.ai_confidence,
+            suggested_category_ids=ph.ai_category_ids or [],
+        ),
         image_url=storage.presign(ph.storage_key),
         thumb_url=storage.presign(ph.thumb_key),
     )

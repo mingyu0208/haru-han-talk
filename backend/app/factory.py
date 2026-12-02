@@ -4,6 +4,7 @@ import redis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.runner import make_provider
 from app.api import auth, categories, health, photos
 from app.config import Settings
 from app.core.errors import register_error_handlers
@@ -35,6 +36,7 @@ def create_app(settings: Settings) -> FastAPI:
         settings.redis_url.get_secret_value(), socket_timeout=2, socket_connect_timeout=2
     )
     app.state.storage = S3Storage(settings)
+    app.state.ai_provider = make_provider(settings)  # disabled면 None
 
     app.add_middleware(
         CORSMiddleware,

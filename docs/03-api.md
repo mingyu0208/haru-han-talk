@@ -96,6 +96,10 @@
 { "label": "치즈버거", "category_ids": ["uuid"], "memo": "점심",
   "taken_date": "2026-12-01", "visibility": "followers" }
 // category_ids 1개 이상 필수, 모두 내 카테고리여야 함
+
+// AI 분석(5단계): 업로드 응답 후 백그라운드에서 실행. ai.status 는
+//   disabled(AI 꺼짐) | pending(분석 중) | done | low_confidence(< 0.6) | failed(타임아웃·오류·형식 깨짐)
+// suggested_category_ids 는 AI 추천 중 내 카테고리만 남긴 것(최대 3개). 추천일 뿐, 확정은 사용자가 한다.
 ```
 
 ## 5. 달력
