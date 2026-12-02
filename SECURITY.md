@@ -139,6 +139,29 @@
 | 백그라운드 작업은 서버가 재시작되면 사라짐(`pending`에 머묾) | 별도 작업 큐 없음 | 사용자는 직접 입력해 확정 가능. 사용자가 늘면 작업 큐 도입 |
 | AI 요청 비용·한도 | 무료 등급 한도 | 업로드 rate limit(시간당 30장)이 AI 호출 수의 상한 |
 
+## 6단계: 확정·수정·숨김·삭제·달력
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 6-1 | 남의 사진 id로 확정·수정·숨김·삭제(IDOR) | 변경은 모두 `owner_id = 나` 조건으로 행을 잠그고 찾음. 남의 것·없는 것·삭제된 것 모두 같은 404 | `test_confirm_others_photo_404`, `test_patch_others_photo_404_and_unchanged`, `test_hide_others_photo_404`, `test_delete_others_photo_404`, `smoke-stage6.sh` |
+| 6-2 | 확정 시 남의 카테고리를 섞어 연결 | 보낸 id가 전부 내 카테고리인지 집합 비교, 하나라도 아니면 400(어느 것인지 알려주지 않음). DB 복합 FK가 2차 방어(3-2) | `test_confirm_with_others_category_rejected`, `test_confirm_with_mix_of_mine_and_others_category_rejected` |
+| 6-3 | 숨긴 사진·친구 공개·나만 보기 사진이 남에게 보임 | 볼 수 있는지 판단을 `app/authz.py` 한 곳에 모음. 6단계 기준: 남에게는 게시된 전체 공개만. 달력·날짜 상세·사진 조회가 모두 같은 조건 사용 | `test_others_calendar_shows_only_public`, `test_day_detail_for_other_hides_non_public`, `smoke-stage6.sh` "숨기면 안 보임" |
+| 6-4 | 숨김 해제 시 공개범위가 엉뚱하게 바뀜(예: 두 번 숨겨 원래 값을 잃음) | 이미 나만 보기면 숨김이 원래 값을 덮어쓰지 않음. 해제 시 저장한 값으로 복원 | `test_hide_then_unhide_restores_original_visibility` |
+| 6-5 | 삭제한 사진 파일이 저장소에 남음(개인정보) | DB는 소프트 삭제, 저장소 원본·썸네일은 즉시 삭제. 이미 발급된 서명 URL도 파일이 없어 실패 | `test_delete_soft_deletes_and_removes_files`, `smoke-stage6.sh` "삭제 후 같은 서명 URL로도 파일 없음" |
+| 6-6 | 확정 전(draft) 사진이 달력에 노출 | 달력·날짜 상세는 `status = published`만 | `test_draft_not_on_calendar`, `smoke-stage6.sh` |
+| 6-7 | 늦게 끝난 AI 분석이 사용자가 확정한 값을 덮어씀 | AI 결과 저장 시 행 잠금 후 draft·pending일 때만 반영(5-5) | `test_ai_result_does_not_overwrite_confirmed_photo` |
+| 6-8 | 입력값으로 화면·로그 깨뜨리기 | 라벨 1~50자·제어문자 금지, 메모 500자·줄바꿈 외 제어문자 금지, 날짜 1900~오늘(KST), 공개범위 3값만, month 형식 검사 | `test_confirm_validation_422`, `test_calendar_bad_month_422` |
+| 6-9 | 날짜 경계 오류(KST 자정 전후) | 업로드일은 KST 기준. EXIF 23:59는 그날 | `test_kst_day_boundary`, `test_exif_2359_stays_on_that_day` |
+
+테스트가 결함을 잡는지 확인(2026-12-02): 남에게 친구 공개 노출·달력에 draft 포함·숨김 원래값 미저장·두 번 숨김 덮어쓰기·주인 검사 제거·삭제 시 파일 유지 → 각각 실패. "남의 카테고리 섞기"는 처음에 테스트가 못 잡아(남의 것만 보내는 경우만 있었음) 혼합 테스트를 추가한 뒤 잡히는 것을 확인.
+
+### 6단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 친구 공개 사진은 아직 친구에게도 안 보임 | 팔로우가 7단계 | 7단계에서 `authz.py`에 친구·차단 규칙 추가 + 권한 매트릭스 전수 테스트 |
+| 저장소 파일 삭제 실패 시 파일이 남을 수 있음 | DB 삭제 후 저장소 삭제(로그만 남김) | 주기적 정리 작업(DB에 없는 키 삭제)은 11단계에서 검토 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

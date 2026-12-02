@@ -1,23 +1,25 @@
 """사진 API.  docs/03-api.md 4절
 
-4단계: 업로드(검증·정제·저장 → draft), 조회(지금은 주인만; 7단계에서 can_view로 확장).
+업로드(4단계) → draft, 확정·수정·숨김·삭제(6단계). 볼 수 있는지는 app.authz 가 판단한다.
 """
 
 import logging
+import unicodedata
 import uuid
-from datetime import date
-from typing import Annotated
+from datetime import UTC, date, datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Request, UploadFile
-from pydantic import BaseModel
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Request, Response, UploadFile
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.ai.runner import analyze_photo
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
+from app.authz import visible_photos
 from app.core.errors import AppError
 from app.core.time import kst_today
-from app.models import Photo, User
+from app.models import Category, Photo, PhotoCategory, User
 from app.photos.processing import InvalidImage, Processed, TooManyPixels, process_image
 
 log = logging.getLogger(__name__)
@@ -26,6 +28,8 @@ router = APIRouter(prefix="/photos", tags=["photos"])
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
 UPLOADS_PER_HOUR = 30
+MIN_DATE = date(1900, 1, 1)
+Visibility = Literal["public", "followers", "private"]
 
 
 class UploadedPhoto(BaseModel):
@@ -58,7 +62,8 @@ class PhotoOut(BaseModel):
     memo: str | None
     width: int
     height: int
-    ai: AiOut
+    category_ids: list[uuid.UUID]
+    ai: AiOut | None
     image_url: str
     thumb_url: str
 
@@ -154,21 +159,52 @@ def upload_photos(
     )
 
 
-@router.get("/{photo_id}", response_model=PhotoOut)
-def get_photo(
-    photo_id: uuid.UUID,
-    request: Request,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
+# ---------- 조회·확정·수정·숨김·삭제 (6단계) ----------
+
+
+def _not_found() -> AppError:
+    # 남의 사진·없는 사진·삭제된 사진 모두 같은 404(존재 여부 숨김)
+    return AppError(404, "PHOTO_NOT_FOUND", "사진을 찾을 수 없습니다.")
+
+
+def _own_photo(db: Session, user: User, photo_id: uuid.UUID) -> Photo:
     ph = db.scalar(
-        select(Photo).where(
-            Photo.id == photo_id, Photo.owner_id == user.id, Photo.deleted_at.is_(None)
+        select(Photo)
+        .where(Photo.id == photo_id, Photo.owner_id == user.id, Photo.deleted_at.is_(None))
+        .with_for_update()
+    )
+    if ph is None:
+        raise _not_found()
+    return ph
+
+
+def _category_ids(db: Session, photo_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(PhotoCategory.category_id)
+            .join(Category, Category.id == PhotoCategory.category_id)
+            .where(PhotoCategory.photo_id == photo_id)
+            .order_by(Category.is_system, Category.created_at, Category.name)
         )
     )
-    if ph is None:  # 남의 사진·없는 사진 모두 같은 404
-        raise AppError(404, "PHOTO_NOT_FOUND", "사진을 찾을 수 없습니다.")
+
+
+def _set_categories(db: Session, ph: Photo, category_ids: list[uuid.UUID]) -> None:
+    wanted = set(category_ids)
+    mine = set(
+        db.scalars(
+            select(Category.id).where(Category.id.in_(wanted), Category.owner_id == ph.owner_id)
+        )
+    )
+    if mine != wanted:  # 남의 카테고리·없는 카테고리(어느 쪽인지는 알려주지 않음)
+        raise AppError(400, "INVALID_CATEGORY", "선택할 수 없는 카테고리가 있습니다.")
+    db.execute(delete(PhotoCategory).where(PhotoCategory.photo_id == ph.id))
+    db.add_all(PhotoCategory(photo_id=ph.id, category_id=c, owner_id=ph.owner_id) for c in wanted)
+
+
+def _out(request: Request, db: Session, ph: Photo, viewer: User) -> PhotoOut:
     storage = request.app.state.storage
+    is_owner = ph.owner_id == viewer.id
     return PhotoOut(
         id=ph.id,
         status=ph.status,
@@ -179,12 +215,166 @@ def get_photo(
         memo=ph.memo,
         width=ph.width,
         height=ph.height,
+        category_ids=_category_ids(db, ph.id),
+        # AI 분석 결과(확정 전 추천값)는 주인에게만 보여준다
         ai=AiOut(
             status=ph.ai_status,
             label=ph.ai_label,
             confidence=ph.ai_confidence,
             suggested_category_ids=ph.ai_category_ids or [],
-        ),
+        )
+        if is_owner
+        else None,
         image_url=storage.presign(ph.storage_key),
         thumb_url=storage.presign(ph.thumb_key),
     )
+
+
+def _no_control(v: str, allow: str = "") -> bool:
+    return not any(unicodedata.category(c).startswith("C") and c not in allow for c in v)
+
+
+class EditIn(BaseModel):
+    label: str | None = Field(default=None, max_length=50)
+    memo: str | None = Field(default=None, max_length=500)
+    taken_date: date | None = None
+    visibility: Visibility | None = None
+    category_ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=10)
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = unicodedata.normalize("NFC", v).strip()
+        if not v or not _no_control(v):
+            raise ValueError("라벨")
+        return v
+
+    @field_validator("memo")
+    @classmethod
+    def _memo(cls, v: str | None) -> str | None:
+        if v is not None and not _no_control(v, allow="\n"):  # 메모는 줄바꿈만 허용
+            raise ValueError("메모")
+        return v
+
+    @field_validator("taken_date")
+    @classmethod
+    def _date(cls, v: date | None) -> date | None:
+        if v is not None and not MIN_DATE <= v <= kst_today():
+            raise ValueError("날짜 범위")
+        return v
+
+
+class ConfirmIn(EditIn):
+    label: str = Field(max_length=50)
+    taken_date: date
+    visibility: Visibility
+    category_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+
+
+def _apply(db: Session, ph: Photo, body: EditIn) -> None:
+    fields = body.model_dump(exclude_unset=True)
+    if "category_ids" in fields:
+        _set_categories(db, ph, body.category_ids)
+    if "taken_date" in fields and body.taken_date != ph.taken_date:
+        ph.date_source = "manual"
+    for k in ("label", "memo", "taken_date"):
+        if k in fields:
+            setattr(ph, k, fields[k])
+    if "visibility" in fields:
+        ph.visibility = body.visibility
+        ph.visibility_before_hide = None  # 직접 공개범위를 정하면 숨김 상태는 끝
+
+
+@router.get("/{photo_id}", response_model=PhotoOut)
+def get_photo(
+    photo_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ph = db.scalar(select(Photo).where(Photo.id == photo_id, visible_photos(user.id)))
+    if ph is None:
+        raise _not_found()
+    return _out(request, db, ph, user)
+
+
+@router.post("/{photo_id}/confirm", response_model=PhotoOut)
+def confirm_photo(
+    photo_id: uuid.UUID,
+    body: ConfirmIn,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ph = _own_photo(db, user, photo_id)
+    if ph.status != "draft":
+        raise AppError(409, "PHOTO_NOT_DRAFT", "이미 게시된 사진입니다.")
+    _apply(db, ph, body)
+    ph.status = "published"
+    db.commit()
+    return _out(request, db, ph, user)
+
+
+@router.patch("/{photo_id}", response_model=PhotoOut)
+def edit_photo(
+    photo_id: uuid.UUID,
+    body: EditIn,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ph = _own_photo(db, user, photo_id)
+    _apply(db, ph, body)
+    db.commit()
+    return _out(request, db, ph, user)
+
+
+@router.post("/{photo_id}/hide", response_model=PhotoOut)
+def hide_photo(
+    photo_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ph = _own_photo(db, user, photo_id)
+    if ph.visibility != "private":  # 이미 숨겼거나 원래 나만 보기면 그대로(원래 값 보존)
+        ph.visibility_before_hide = ph.visibility
+        ph.visibility = "private"
+        db.commit()
+    return _out(request, db, ph, user)
+
+
+@router.post("/{photo_id}/unhide", response_model=PhotoOut)
+def unhide_photo(
+    photo_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ph = _own_photo(db, user, photo_id)
+    if ph.visibility_before_hide:
+        ph.visibility = ph.visibility_before_hide
+        ph.visibility_before_hide = None
+        db.commit()
+    return _out(request, db, ph, user)
+
+
+@router.delete("/{photo_id}", status_code=204)
+def delete_photo(
+    photo_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ph = _own_photo(db, user, photo_id)
+    ph.deleted_at = datetime.now(UTC)
+    db.commit()
+    storage = request.app.state.storage
+    for key in (ph.storage_key, ph.thumb_key):  # 개인정보: 파일은 즉시 지운다
+        try:
+            storage.delete(key)
+        except Exception:
+            log.exception("삭제된 사진의 파일 정리 실패 key=%s", key)
+    return Response(status_code=204)

@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준, 5단계 완료 시점)
+# 인수인계: 하루한톡! (2026-12-02 기준, 6단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -29,8 +29,9 @@
 | 2. 인증 | ✅ main에 merge됨 (PR #3) | 아래 3절 |
 | 3. 카테고리 | ✅ main에 merge됨 (PR #4) | 아래 3절 |
 | 4. 업로드 | ✅ main에 merge됨 (PR #5) | 아래 3절 |
-| **5. AI 인식** | ✅ 구현 완료 (실제 Gemini 호출은 키 없어 미확인) | 아래 3절 |
-| 6~11단계 | ⬜ | `docs/04-plan.md` |
+| 5. AI 인식 | ✅ main에 merge됨 (PR #6, 실제 Gemini 호출은 키 없어 미확인) | 아래 3절 |
+| **6. 확정·달력·상세** | ✅ 구현 완료 | 아래 3절 |
+| 7~11단계 | ⬜ | `docs/04-plan.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
 - 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
@@ -38,6 +39,12 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 6단계 (2026-12-02)
+- `uv run pytest` (haru_test) → **183 passed** (사진 생애주기·달력 33개 추가)
+- 변이 확인 7종 모두 잡힘(혼합 카테고리는 테스트 보강 후)
+- smoke-stage1~4, **6(11/11)** 통과: 실제 저장소에서 삭제 후 서명 URL로도 파일 없음 확인
+- 테스트 날짜는 과거(2026-11)로 고정: 미래 날짜는 422로 거부되므로
 
 ### 5단계 (2026-12-02)
 - `uv run pytest` (haru_test) → **150 passed** (AI 단위 17 + AI API 7 추가)
@@ -104,7 +111,9 @@
 | 클라이언트 IP는 `request.client.host`(uvicorn `--proxy-headers`)만 사용 | 앱이 XFF를 직접 파싱하면 위조 여지 |
 | 카테고리: 남의 것·없는 것 모두 404, 미분류 변경·삭제 400, 50개 제한, 이름 NFC 정규화 | 존재 여부 숨김, 눈속임 이름 방지 |
 | 업로드: 원본 미보관, 새 JPEG 재저장(EXIF 제거), 무작위 키, 비공개 버킷 + nginx 경유 5분 서명 URL, 전부 검증 후 저장 | 개인정보(GPS) 보호, 경로 추측 차단, 고아 파일 방지 |
-| 사진 삭제 API는 6단계(확정·수정)와 함께 | 4단계 계획 범위 밖 |
+| 권한 판단은 `app/authz.py` 한 곳(`visible_photos`)에서만. 6단계는 남에게 게시된 전체 공개만 | 7단계에서 한 곳만 넓히면 됨 |
+| 사진 삭제 = 소프트 삭제 + 저장소 파일 즉시 삭제 | ERD 삭제 정책(개인정보) |
+| AI 결과는 주인에게만 응답 | 확정 전 추천값·내부 상태 노출 방지 |
 | AI는 업로드 응답 후 BackgroundTasks로 분석, 결과는 검증 후 내 카테고리만 저장(`photos.ai_category_ids`, 최대 3) | 업로드가 AI를 기다리지 않음, 남의 데이터 연결 방지 |
 | `AI_PROVIDER=gemini`인데 키 없음 → 시작 거부(1단계 결정 유지). 기본값 disabled | 계획표의 "키 없음→disabled"는 기본 설정으로 해석 |
 | 테스트 DB 분리(`haru_test`) + 이름 검사 | 테스트가 개발 DB 데이터를 지우던 문제를 3단계에서 발견 |
@@ -155,9 +164,9 @@
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
-   - `origin/main`에 5단계(`feat: 5단계 AI 인식`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
-   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage6-confirm-calendar`
-2. **6단계(확정·달력·상세)** 구현: `docs/04-plan.md` 6단계 행, `docs/03-api.md` 4~5절(confirm, PATCH, hide/unhide, 달력, 날짜 상세) + **사진 삭제**(소프트 삭제 + 저장소 파일 즉시 삭제, ERD 삭제 정책). 확정 시 AI 결과 덮어쓰기 방지(SECURITY 5-5) 테스트도 추가. 같은 방식으로 PR·merge.
+   - `origin/main`에 6단계(`feat: 6단계 확정`)가 **없으면**: 사용자에게 위 PR 링크로 PR 생성 → Merge 요청.
+   - **있으면**: `git checkout main && git pull --ff-only && git checkout -b feat/stage7-follow-authz`
+2. **7단계(팔로우·차단 + 권한 매트릭스)** 구현: `docs/04-plan.md` 7단계 행, `docs/03-api.md` 7절, ERD friendships·blocks. 권한은 **`backend/app/authz.py`의 `visible_photos`만 넓힌다**(친구 공개 = 내가 수락한 팔로워, 차단은 양방향 숨김). 산출물: 관계 6종 × 공개범위 × 동작 전수 테스트. 사진 목록 탭(`/users/{handle}/photos?cursor=`)도 이때. 같은 방식으로 PR·merge.
 3. (사용자 몫) Gemini 키를 주면 `.env`에 `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL` 설정 후 본인 사진으로 실제 호출 1회 확인.
 
 ## 8. Skills Review (이번 세션)
