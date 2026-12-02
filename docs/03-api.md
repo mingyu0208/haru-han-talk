@@ -69,7 +69,7 @@
 | PATCH | `/photos/{id}` | 라벨·메모·날짜·카테고리·공개범위 수정 | 🔒 주인 |
 | POST | `/photos/{id}/hide` | 숨김 (= 나만 보기로 전환) | 🔒 주인 |
 | POST | `/photos/{id}/unhide` | 숨김 해제 (이전 공개범위 복원) | 🔒 주인 |
-| DELETE | `/photos/{id}` | 삭제 | 🔒 주인 |
+| DELETE | `/photos/{id}` | 삭제 (소프트 삭제 + 저장소 파일 즉시 삭제) | 🔒 주인 |
 
 ```jsonc
 // POST /photos → 201
@@ -84,7 +84,7 @@
 // 한 장이라도 거부되면 전체를 저장하지 않는다.
 // 저장본: 회전 보정 후 JPEG로 다시 저장(EXIF·GPS 제거), 긴 변 2048px, 썸네일 400px
 // 사진 파일은 nginx `/haru-photos/<32자리 키>` 로만, 5분짜리 서명이 있어야 받을 수 있다.
-// GET /photos/{id} 는 4단계에서는 주인만(7단계에서 can_view로 확장)
+// GET /photos/{id}: 볼 수 있는 사진만(app/authz.py). ai 필드는 주인에게만, 남에게는 null
 
 // GET /photos/{id} (주인, draft 상태)
 { "id": "uuid", "status": "draft",
@@ -95,7 +95,11 @@
 // POST /photos/{id}/confirm
 { "label": "치즈버거", "category_ids": ["uuid"], "memo": "점심",
   "taken_date": "2026-12-01", "visibility": "followers" }
-// category_ids 1개 이상 필수, 모두 내 카테고리여야 함
+// category_ids 1개 이상 필수, 모두 내 카테고리여야 함(아니면 400 INVALID_CATEGORY)
+// draft가 아니면 409 PHOTO_NOT_DRAFT. taken_date는 1900-01-01 ~ 오늘(KST), 미래 불가
+// label 1~50자, memo ≤ 500자(줄바꿈 외 제어문자 금지), visibility: public|followers|private
+// PATCH /photos/{id}: 같은 필드를 골라서 보냄. visibility를 직접 정하면 숨김 상태는 해제
+// hide: 나만 보기로 바꾸고 원래 값 저장(두 번 숨겨도 원래 값 유지). unhide: 원래 값 복원
 
 // AI 분석(5단계): 업로드 응답 후 백그라운드에서 실행. ai.status 는
 //   disabled(AI 꺼짐) | pending(분석 중) | done | low_confidence(< 0.6) | failed(타임아웃·오류·형식 깨짐)
@@ -116,7 +120,11 @@
 // GET /users/minji/calendar?month=2026-12
 { "month": "2026-12",
   "days": [ { "date": "2026-12-01", "cover_thumb_url": "...", "count": 3 } ] }
-// 화면에서 count > 1 이면 "+{count-1}" 표시
+// 화면에서 count > 1 이면 "+{count-1}" 표시. 대표 사진 = 그날 가장 최근 올린 사진
+// month 형식 YYYY-MM(아니면 422). 없는·탈퇴한 handle → 404 USER_NOT_FOUND
+// 6단계 현재: 남에게는 게시된 전체 공개만 보임(친구 공개는 7단계에서 팔로우와 함께)
+// GET /users/{handle}/days/{date} → { date, photos: [ {id,label,memo,visibility,categories:[{id,name}],image_url,thumb_url} ] }
+// 좋아요·댓글 수는 8단계, 사진 목록 탭(커서)은 7단계에서 추가
 ```
 
 ## 6. 좋아요·댓글

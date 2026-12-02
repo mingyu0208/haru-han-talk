@@ -6,5 +6,5 @@ from zoneinfo import ZoneInfo
 KST = ZoneInfo("Asia/Seoul")
 
 
-def kst_today() -> date:
-    return datetime.now(KST).date()
+def kst_today(now: datetime | None = None) -> date:
+    return (now or datetime.now(KST)).astimezone(KST).date()
