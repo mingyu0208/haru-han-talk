@@ -63,7 +63,7 @@
 
 | 메서드 | 경로 | 설명 | 권한 / 제한 |
 |---|---|---|---|
-| POST | `/photos` | 업로드 (multipart `files[]`, 최대 5장) → draft 생성 | 🔒 📏 시간당 30장 |
+| POST | `/photos` | 업로드 (multipart 필드 `files`, 최대 5장) → draft 생성 | 🔒 📏 사용자당 시간당 30장 |
 | GET | `/photos/{id}` | 사진 상세 (AI 결과, 서명 URL 포함) | 🔒 `can_view` |
 | POST | `/photos/{id}/confirm` | AI 결과 확인·수정 후 게시 | 🔒 주인, draft만 |
 | PATCH | `/photos/{id}` | 라벨·메모·날짜·카테고리·공개범위 수정 | 🔒 주인 |
@@ -79,6 +79,12 @@
 // 400 INVALID_IMAGE_TYPE  : 매직바이트가 JPEG/PNG/WEBP/HEIC가 아님
 // 413 FILE_TOO_LARGE      : 10MB 초과
 // 400 IMAGE_TOO_MANY_PIXELS : 4천만 픽셀 초과 (압축 폭탄 방지)
+// 400 TOO_MANY_FILES      : 6장 이상
+// 503 STORAGE_UNAVAILABLE : 저장 실패(이미 올린 파일도 지우고 아무것도 남기지 않음)
+// 한 장이라도 거부되면 전체를 저장하지 않는다.
+// 저장본: 회전 보정 후 JPEG로 다시 저장(EXIF·GPS 제거), 긴 변 2048px, 썸네일 400px
+// 사진 파일은 nginx `/haru-photos/<32자리 키>` 로만, 5분짜리 서명이 있어야 받을 수 있다.
+// GET /photos/{id} 는 4단계에서는 주인만(7단계에서 can_view로 확장)
 
 // GET /photos/{id} (주인, draft 상태)
 { "id": "uuid", "status": "draft",

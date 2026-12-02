@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     s3_access_key: SecretStr
     s3_secret_key: SecretStr
     s3_bucket: str = "haru-photos"
+    # 브라우저가 서명 URL로 사진을 받는 주소(nginx 경유). 서명에 이 호스트가 들어간다.
+    s3_public_endpoint: str = "http://localhost:8080"
 
     jwt_secret: SecretStr
 

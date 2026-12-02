@@ -48,11 +48,11 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def enforce_rate_limit(request: Request, rules: list[tuple[str, int, int]]) -> None:
-    """rules: (key, limit, window_seconds). 모든 규칙에 시도를 기록하고, 하나라도 넘으면 429."""
+def enforce_rate_limit(request: Request, rules: list[tuple[str, int, int]], cost: int = 1) -> None:
+    """rules: (key, limit, window_seconds). 모든 규칙에 cost만큼 기록하고, 하나라도 넘으면 429."""
     limiter = RateLimiter(request.app.state.redis)
     try:
-        allowed = [limiter.hit(key, limit, window) for key, limit, window in rules]
+        allowed = [limiter.hit(key, limit, window, cost) for key, limit, window in rules]
     except RateLimitUnavailable as exc:
         raise AppError(503, "SERVICE_UNAVAILABLE", "잠시 후 다시 시도해 주세요.") from exc
     if not all(allowed):

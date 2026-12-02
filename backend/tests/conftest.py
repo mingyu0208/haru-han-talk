@@ -112,16 +112,43 @@ def fake_redis() -> fakeredis.FakeRedis:
     return fakeredis.FakeRedis()
 
 
-def _auth_client(db_url: str, redis_client) -> TestClient:
+class FakeStorage:
+    """메모리 저장소. 실제 SeaweedFS 동작(서명 URL, 무단 접근 403)은 smoke-stage4.sh 에서 확인."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.fail_after: int | None = None  # n번 저장한 뒤부터 실패(장애 흉내)
+        self._puts = 0
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        if self.fail_after is not None and self._puts >= self.fail_after:
+            raise RuntimeError("storage down")
+        self._puts += 1
+        self.objects[key] = data
+
+    def delete(self, key: str) -> None:
+        self.objects.pop(key, None)
+
+    def presign(self, key: str, seconds: int = 300) -> str:
+        return f"signed://{key}?expires={seconds}"
+
+
+@pytest.fixture
+def fake_storage() -> FakeStorage:
+    return FakeStorage()
+
+
+def _auth_client(db_url: str, redis_client, storage=None) -> TestClient:
     app = create_app(make_settings(database_url=db_url))
     app.state.redis = redis_client
+    app.state.storage = storage or FakeStorage()
     # Secure 쿠키를 주고받으려면 https 주소여야 한다.
     return TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
 
 
 @pytest.fixture
-def auth_client(db, migrated_db, fake_redis) -> TestClient:
-    return _auth_client(migrated_db, fake_redis)
+def auth_client(db, migrated_db, fake_redis, fake_storage) -> TestClient:
+    return _auth_client(migrated_db, fake_redis, fake_storage)
 
 
 @pytest.fixture

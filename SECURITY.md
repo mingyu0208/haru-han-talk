@@ -90,6 +90,30 @@
 
 테스트가 결함을 잡는지 확인: 주인 검사·미분류 보호·미분류 이동·50개 제한을 각각 일부러 제거하면 해당 테스트가 실패함(2026-12-02).
 
+## 4단계: 사진 업로드
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| 4-1 | 이미지로 위장한 스크립트(.php를 .jpg로) 업로드 | 파일명·Content-Type 무시. 매직바이트로 JPEG/PNG/WEBP/HEIC만 허용하고, Pillow가 판별한 실제 형식도 일치해야 함. GIF·BMP·TIFF·SVG 거부 | `test_php_renamed_to_jpg_rejected`, `test_formats_outside_allowlist_rejected`, `test_svg_rejected`, `smoke-stage4.sh` |
+| 4-2 | 사진 EXIF의 GPS로 집 위치 노출 | 원본은 저장하지 않음. 회전 보정 후 **새 JPEG로 다시 저장**해 EXIF·GPS·ICC 등 메타데이터 전부 제거 | `test_gps_and_all_exif_removed_from_output`, `test_upload_creates_draft_and_strips_gps`, `smoke-stage4.sh` "저장본에 EXIF 없음"(실제 저장소) |
+| 4-3 | 압축 폭탄(작은 파일, 거대한 해상도)으로 메모리 고갈 | 헤더만 읽고 픽셀 수 확인(4천만 초과 거부) 후에야 디코딩. Pillow 자체 한도도 같은 값으로(2겹) | `test_decompression_bomb_rejected_before_decoding`, 2겹 모두 제거 시 테스트 실패 확인 |
+| 4-4 | 대용량·대량 업로드로 자원 고갈 | 장당 10MB(413), 한 번에 5장(400), 사용자당 시간당 30장(429), nginx 전체 55MB | `test_eleven_mb_413`, `test_six_files_400`, `test_upload_rate_limit_30_photos_per_hour` |
+| 4-5 | 파일 경로 조작·추측으로 남의 사진 접근 | 저장 이름은 무작위 128비트(원본 파일명 미사용). 버킷 비공개, 5분짜리 서명 URL로만 접근. nginx는 `/haru-photos/<32자리 16진수>` GET만 열고 저장소 포트는 외부에 없음 | `smoke-stage4.sh` "서명 없이 403", "서명 위조 403", "PUT 403", "버킷 목록 노출 없음" |
+| 4-6 | 일부만 저장되거나 DB에 없는 파일이 저장소에 남음 | 전부 검증한 뒤 저장. 저장 중 실패하면 DB 롤백 + 이미 올린 파일 삭제 후 503 | `test_one_bad_file_rejects_whole_batch`, `test_storage_failure_leaves_nothing_behind` |
+| 4-7 | 남의 draft 사진 조회 | 4단계에서는 주인만 조회. 남의 것·없는 것 모두 같은 404 | `test_others_draft_photo_is_404` |
+
+테스트가 결함을 잡는지 확인(2026-12-02): EXIF 유지·10MB 제한 제거·조회 주인 검사 제거·실패 시 정리 제거 → 각각 실패. 매직바이트 검사만 제거하거나 픽셀 사전 검사만 제거하면 다른 방어층(형식 허용 목록, Pillow 한도)이 막아 테스트가 통과함 → 두 층 모두 제거 시 실패하는 것을 확인했다.
+
+### 4단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 서명 URL은 발급 후 5분간 누구나 사용 가능 | 서명 URL의 성질. 숨김·삭제 직후에도 이미 발급된 URL은 최대 5분 유효 | 짧은 만료로 감수. 6단계 삭제 시 저장소 파일 즉시 삭제로 줄임 |
+| 이미지 디코더(libheif, libjpeg 등) 취약점 | 신뢰할 수 없는 파일을 서버가 디코딩함 | 11단계 의존성 점검(pip-audit)·이미지 갱신. 컨테이너는 root가 아닌 사용자로 실행(1-4) |
+| 디코딩·재인코딩이 요청 처리 중 CPU를 씀 | 별도 작업 큐 없음 | 픽셀·크기·횟수 제한으로 상한을 둠. 사용자가 늘면 작업 큐로 분리 |
+| EXIF 시각에는 시간대가 없음 | 카메라 설정 시간을 그대로 사용 | 사용자가 6단계 확정 화면에서 날짜를 고칠 수 있게 함 |
+| 저장소 계정 권한에 Admin 포함 | 앱이 첫 업로드 때 버킷을 만듦 | 1단계 남은 위험과 같음. 배포 시 버킷을 미리 만들고 권한 축소 |
+
 ## AI 공급자 (5단계 예정)
 
 - 선택: Gemini API 무료 등급

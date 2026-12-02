@@ -4,11 +4,12 @@ import redis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, categories, health
+from app.api import auth, categories, health, photos
 from app.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import SecurityHeadersMiddleware
 from app.db import make_session_factory
+from app.storage import S3Storage
 
 API_PREFIX = "/api/v1"
 
@@ -33,6 +34,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.redis = redis.Redis.from_url(
         settings.redis_url.get_secret_value(), socket_timeout=2, socket_connect_timeout=2
     )
+    app.state.storage = S3Storage(settings)
 
     app.add_middleware(
         CORSMiddleware,
@@ -47,4 +49,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(categories.router, prefix=API_PREFIX)
+    app.include_router(photos.router, prefix=API_PREFIX)
     return app
