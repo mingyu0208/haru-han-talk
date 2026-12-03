@@ -1,4 +1,4 @@
-# 인수인계: 하루한톡! (2026-12-02 기준, 9단계 완료 시점)
+# 인수인계: 하루한톡! (2026-12-03 기준, 11단계 완료 시점)
 
 > 다음 세션은 이 파일을 **처음부터 끝까지** 읽고 시작한다. 이전 대화 내용은 넘어오지 않는다.
 > 상태는 2026-12-02 기준이다. "Next action"의 확인 명령으로 현재 상태를 먼저 다시 확인할 것.
@@ -40,7 +40,7 @@
 | **10-d. 인스타 같은 프로필**(사진·소개·기록 격자, 비공개 계정 체크) (사용자 요청) | ✅ main에 merge됨 (PR #14) | 아래 3절 |
 | **10-e. 피드 같은 날 묶어 옆으로 넘기기 + 탭바 아이폰 유리 디자인 + 모든 탭 오른쪽 위 내 프로필 버튼·프로필 안 로그아웃** (사용자 요청) | ✅ PR #15 | 피드 테스트 묶음·페이지 경계, E2E 11/11 |
 | **10-f. 영상 기록 + 앱 카메라(누르면 사진·꾹 누르면 영상)** (사용자 요청) | ✅ PR #16 | 백엔드 전체, 영상 테스트 21, 뮤테이션 5/5, E2E 13/13 |
-| 11. 보안 점검·문서 | ⬜ | `docs/04-plan.md` |
+| 11. 보안 점검·문서 | ✅ PR #17 | 아래 3절, `docs/security-reports/README.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
 - 단계마다 `feat/stageN-<이름>` 브랜치 → TDD → smoke → 문서 → push → **PR 생성·merge까지 Claude가** 한다.
@@ -48,6 +48,15 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 11단계 보안 점검 (2026-12-03)
+- pip-audit 2.10.1 0건, npm audit 0건, bandit High·Medium 0(Low 2 = ffmpeg subprocess, 수용)
+- Trivy 0.77.0(HIGH·CRITICAL): web 80→0, redis 7→0, storage 7→0, backend 55→53(전부 데비안 수정판 없음), db 39→25(gosu의 Go stdlib)
+  - 조치: nginx 1.30.8-alpine, 빌드 때 `apt-get upgrade`/`apk upgrade`, 빌드 후 uv 제거, 외부 이미지는 `infra/patched/Dockerfile`(BASE 인자)로 감쌈 → 이미지 이름이 `haru-db:dev` 등으로 바뀜
+- ZAP baseline(로그인 전, passive): 실패 0·경고 4 → COEP·CORP 추가 후 경고 3(정보성·의도한 캐시)
+- 카메라 셔터가 영상 크기를 알기 전에 켜져 사진이 버려지던 버그 수정(E2E 약 1/7 실패 원인). 9회 반복 통과
+- 회귀: 백엔드 pytest **414 passed**, 프론트 단위 16, E2E 13/13, smoke 1~4·6~10 전부 통과(smoke10은 17항목, COEP 제거 변이 잡음)
+- SECURITY.md에 프로필(P-1~5)·영상(V-1~5)·11단계 절 추가(이전엔 빠져 있었음)
 
 ### 10-d 프로필 (2026-12-03)
 - 백엔드 전체 pytest 종료코드 0. 새 `tests/test_profile_api.py`: 비공개 계정 × 관계 7종 × 공개범위 4종 매트릭스, 피드 제외, 좋아요·댓글 404, 프로필 사진 교체 시 예전 파일 삭제·메타데이터 제거·이미지 아닌 파일 거부·시간당 20회.
@@ -218,11 +227,13 @@
 
 ## 7. Next action (다음 세션이 가장 먼저 할 일)
 
-1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main` — 10단계가 merge돼 있으면 `git checkout main && git pull --ff-only && git checkout -b feat/stage11-security`
-2. **11단계(보안 점검·문서)**: `docs/04-plan.md` 11단계 행. pip-audit, npm audit(`scripts/frontend.sh npm audit`), bandit, OWASP ZAP 기본 스캔(Docker 이미지), 이미지 취약점 스캔. 결과 보고서를 `docs/` 아래에 남기고 SECURITY.md 남은 위험 정리
-3. (사용자 몫) Gemini 키를 주면 `.env`에 설정 후 본인 사진으로 실제 호출 1회 확인
-4. (사용자 몫) 구글·카카오 키를 주면 `.env`에 넣고 실제 로그인 1회 확인
-5. 사용자 요청: 모든 개발이 끝나면 직접 눌러 볼 수 있는 화면을 보여줄 것(이 PC에서 `docker compose up -d` → http://localhost:8080, 예시 계정·사진 넣어 두기)
+계획표의 11단계가 모두 끝났다. 남은 것은 사용자 몫과 시연 준비다.
+
+1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
+2. **사용자 요청: 직접 눌러 볼 수 있는 화면 보여 주기** — 이 PC에서 `docker compose up -d --build` → http://localhost:8080. 예시 계정 2~3개와 사진·영상·친구 관계를 넣는 시드 스크립트를 만들어 두고 계정 정보를 알려 줄 것
+3. (사용자 몫) Gemini 키 → `.env` 설정 후 본인 사진으로 실제 호출 1회
+4. (사용자 몫) 구글·카카오 키 → `.env` 설정 후 실제 로그인 1회
+5. (선택) 남은 위험 중 손댈 수 있는 것: 친구 목록·피드·알림의 작은 아바타(아직 글자), 저장소 고아 파일 정리 작업, 백엔드 기반 이미지 축소(distroless)
 
 ## 8. Skills Review (이번 세션)
 

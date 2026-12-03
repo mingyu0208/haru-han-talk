@@ -1,0 +1,47 @@
+Run started:2026-12-03 04:03:04.075993+00:00
+
+Test results:
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: app\photos\video.py:16:0
+15	import re
+16	import subprocess
+17	import sys
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: app\photos\video.py:79:15
+78	    try:
+79	        return subprocess.run(  # noqa: S603 - 고정된 실행 파일, 셸 없음, 인자는 우리가 만든 값
+80	            cmd,
+81	            capture_output=True,
+82	            timeout=TIMEOUT_SECONDS,
+83	            check=False,
+84	            preexec_fn=_limits if sys.platform != "win32" else None,  # noqa: PLW1509
+85	        )
+86	    except subprocess.TimeoutExpired:
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 3125
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 2
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 2
+Files skipped (0):
