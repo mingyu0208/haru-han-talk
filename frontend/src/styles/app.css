@@ -390,3 +390,34 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 }
 .streak-screen .btn.remind { margin-bottom: 10px; background: var(--white); color: var(--ink); border: 1.5px solid var(--hair); }
 .remind-note { margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }
+
+/* ---------- 월말 모아보기 ---------- */
+.month .nav .recap-btn { width: auto; padding: 0 12px; gap: 4px; font: inherit; font-size: 14px; font-weight: 700; color: var(--white); background: var(--cider-deep); }
+.recap-card { margin: 10px 20px 0; display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; border-radius: var(--tile); background: var(--white); box-shadow: 0 6px 24px rgba(14, 42, 48, .08); }
+.recap-card-link { flex: 1; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-size: 15px; }
+.recap-card-link img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
+.recap-card-link svg { color: var(--cider-deep); }
+.recap-screen { position: fixed; inset: 0; background: #0b1416; color: #fff; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.recap-top { position: absolute; top: 0; left: 0; right: 0; z-index: 2; padding: calc(10px + env(safe-area-inset-top)) 12px 24px; background: linear-gradient(rgba(0, 0, 0, .45), transparent); pointer-events: none; }
+.recap-top button { pointer-events: auto; }
+.recap-bars { display: flex; gap: 3px; }
+.recap-bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .3); overflow: hidden; }
+.recap-bar i { display: block; height: 100%; width: 0; background: #fff; }
+.recap-bar i.full { width: 100%; }
+.recap-bar i.run { animation: recap-fill linear forwards; }
+@keyframes recap-fill { from { width: 0; } to { width: 100%; } }
+.recap-head { display: flex; align-items: center; margin-top: 10px; }
+.recap-date { flex: 1; margin: 0; font-weight: 800; font-size: 16px; text-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.recap-close { width: 44px; height: 44px; border: 0; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.recap-stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.recap-media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; animation: recap-in .35s ease-out both; }
+@keyframes recap-in { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
+.recap-label { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 40px 20px calc(28px + env(safe-area-inset-bottom)); font-size: 18px; font-weight: 700; text-align: center; background: linear-gradient(transparent, rgba(0, 0, 0, .55)); pointer-events: none; }
+.recap-preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.recap-end { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
+.recap-big { margin: 0; font-size: 24px; font-weight: 900; }
+.recap-sub { margin: 0 0 18px; color: rgba(255, 255, 255, .75); }
+.recap-end .btn.wide { max-width: 320px; }
+.recap-end .btn.ghost { background: transparent; color: #fff; border: 1.5px solid rgba(255, 255, 255, .5); }
+.recap-screen.calm .recap-media { animation: none; }
+@media (prefers-reduced-motion: reduce) { .recap-media { animation: none; } }
