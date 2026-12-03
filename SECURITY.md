@@ -322,6 +322,29 @@
 | 점검은 2026-12-03 취약점 DB 기준 | 새 취약점은 계속 나옴 | 보고서의 명령으로 주기적 재실행. CI 자동화는 배포 단계에서 |
 | 개발 환경은 HTTP, HSTS 없음 | 로컬 전용 | 배포 시 TLS 종료 + HSTS(1단계 남은 위험과 같음) |
 
+## 연속 기록·저녁 기록 알림 (웹 푸시, 2026-12-03)
+
+설계: `docs/superpowers/specs/2026-12-03-streak-reminder-design.md`
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| R-1 | 구독 주소(endpoint)를 이용한 SSRF: 서버가 나중에 그 주소로 요청을 보내므로, 내부망·클라우드 메타데이터 주소를 넣으면 서버가 대신 요청하게 됨 | `https` + 포트 443 + 알려진 푸시 서비스 도메인(FCM, Mozilla, Apple, `*.notify.windows.com`)만 허용. 사용자 정보가 붙은 주소(`user@host`)·다른 포트·비슷한 도메인(`fcm.googleapis.com.evil`) 거부, 1000자 제한 | `test_push_api.py` 거부 7종, smoke(169.254.169.254 → 422) |
+| R-2 | 알림 내용으로 개인 정보 노출(잠금 화면·푸시 서버 경유) | 알림에는 일수만 넣음. 사진·글·이름·아이디 없음 | `test_payload_has_no_personal_content` |
+| R-3 | 알림 폭탄(괴롭힘처럼 느껴져 이탈) | 하루 최대 2번(21·23시), 3일 쉬면 21시만, 7일 쉬면 중단. (사용자, 날짜, 시각) 고유 키로 재시작·반복 실행에도 1번만 | `test_reminders.py` (`test_no_duplicate_send` 등) |
+| R-4 | 남의 구독을 지우거나 가로채기 | 삭제는 본인 것만(남의 endpoint면 아무 일도 없음). 같은 endpoint를 다른 계정이 등록하면 그 계정으로 옮김(같은 기기에서 계정을 바꾼 경우) | `test_delete_only_own`, `test_resubscribe_same_endpoint_moves_owner` |
+| R-5 | VAPID 개인키 유출(남이 우리 이름으로 푸시를 보냄) | `.env`(git 제외)와 서버 환경변수에만, `SecretStr`로 로그·repr에 안 찍힘. `scripts/vapid-keys.sh`는 값을 출력하지 않음. 클라이언트는 공개키만 받음 | `test_config.py`, `.gitignore` |
+| R-6 | 로그아웃한 기기로 계속 알림 | 로그아웃 때 브라우저 구독 해지 + 서버 구독 삭제. 만료된 구독(404·410)은 전송 때 자동 삭제 | `test_gone_deletes_subscription_and_continues` |
+| R-7 | 알림 클릭으로 외부 사이트 열기(오픈 리다이렉트) | 서비스 워커는 같은 출처 경로(`/`로 시작, `//` 제외)만 염 | 코드 검토(`frontend/public/sw.js`) |
+
+### 연속 기록·알림에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 실제 푸시 왕복(브라우저 권한 허용 → 기기에 알림 표시)은 자동 테스트하지 않음 | 권한 창은 사람이 눌러야 함 | 수동 확인 항목(HANDOFF). 전송 함수는 실제 서명 생성까지 확인 |
+| 푸시 서비스(구글·애플 등)를 거침 | 웹 푸시의 구조상 불가피. 내용은 암호화(aes128gcm)되어 푸시 서비스는 못 읽음 | 내용 최소화(R-2) |
+| `VAPID_SUBJECT`가 예시 주소(`admin@haru.invalid`) | 운영 연락처 미정 | 배포 때 실제 연락처로 |
+| 아이폰은 진동 없음, 알림은 홈 화면 추가 시만 | iOS 사파리 제약(W3C 구현 보고서·caniuse 확인) | 화면 안내 문구 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

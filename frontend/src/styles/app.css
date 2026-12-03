@@ -388,3 +388,5 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 @media (prefers-reduced-motion: reduce) {
   .big-flame, .roll-track, .streak-week .pop span, .confetti i { animation: none !important; transition: none !important; }
 }
+.streak-screen .btn.remind { margin-bottom: 10px; background: var(--white); color: var(--ink); border: 1.5px solid var(--hair); }
+.remind-note { margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }

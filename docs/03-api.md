@@ -60,9 +60,13 @@
 | 메서드 | 경로 | 설명 | 권한 |
 |---|---|---|---|
 | GET | `/me` | 내 정보 | 🔒 |
-| PATCH | `/me` | 보낸 값만 변경: `display_name`(1~20자), `bio`(150자·5줄, 제어문자 금지), `is_private`(true/false만) | 🔒 |
+| PATCH | `/me` | 보낸 값만 변경: `display_name`(1~20자), `bio`(150자·5줄, 제어문자 금지), `is_private`·`reminders_enabled`(true/false만) | 🔒 |
 | PUT | `/me/avatar` | 프로필 사진(multipart `file`). 사진 업로드와 같은 검사·재인코딩(메타데이터 제거), 작은 크기만 저장, 예전 파일 즉시 삭제 | 🔒 📏 시간당 20회 |
 | DELETE | `/me/avatar` | 프로필 사진 지우기(파일 즉시 삭제) | 🔒 |
+| GET | `/me/streak` | 연속 기록 🔥: `{current, best, today_done, freeze_used_this_week, week[7]}`. 게시한 순간(KST)으로 셈, 주 1회 빈 날 자동 메움 | 🔒 |
+| GET | `/push/key` | 웹 푸시 공개키(VAPID). 서버에 키가 없으면 404 `PUSH_DISABLED` | 🔒 |
+| POST | `/me/push-subscriptions` | 이 기기 알림 받기 `{endpoint, keys:{p256dh, auth}}` → 204. endpoint는 https + 허용 푸시 서비스만, 1인 최대 5개(넘으면 오래된 것 삭제) | 🔒 |
+| DELETE | `/me/push-subscriptions` | 이 기기 알림 끄기 `{endpoint}` → 204(본인 것만) | 🔒 |
 | GET | `/users/{handle}` | 프로필 + 내 관계 상태 | 🔒 차단 관계면 404 |
 | GET | `/users/search?handle=xxx` | 아이디 **정확히 일치** 검색 | 🔒 📏 분당 30회 |
 

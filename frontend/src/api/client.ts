@@ -128,6 +128,7 @@ export function createClient(opts: Options = {}) {
     put: <T = unknown>(path: string, json?: unknown) => request<T>("PUT", path, { json }),
     patch: <T = unknown>(path: string, json?: unknown) => request<T>("PATCH", path, { json }),
     del: <T = unknown>(path: string) => request<T>("DELETE", path),
+    delJson: <T = unknown>(path: string, json: unknown) => request<T>("DELETE", path, { json }),
     upload: <T = unknown>(path: string, form: FormData) => request<T>("POST", path, { form }),
     uploadPut: <T = unknown>(path: string, form: FormData) => request<T>("PUT", path, { form }),
 
