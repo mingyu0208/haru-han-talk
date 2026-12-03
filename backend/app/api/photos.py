@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.ai.runner import analyze_photo
@@ -409,6 +409,7 @@ def confirm_photo(
         raise AppError(409, "PHOTO_NOT_DRAFT", "이미 게시된 사진입니다.")
     _apply(db, ph, body)
     ph.status = "published"
+    ph.published_at = func.now()  # 연속 기록은 게시한 순간(KST 날짜)으로 센다
     db.commit()
     return _out(request, db, ph, user)
 

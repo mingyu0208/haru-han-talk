@@ -15,8 +15,10 @@ from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.api.photos import process_uploads
 from app.authz import blocked_between
 from app.core.errors import AppError
+from app.core.time import kst_today
 from app.models import Block, Friendship, Notification, Photo, User
 from app.notify import notify
+from app.streak import compute_streak, published_days
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -30,6 +32,7 @@ class MeOut(BaseModel):
     bio: str
     is_private: bool
     avatar_url: str | None
+    reminders_enabled: bool
 
 
 class MeIn(BaseModel):
@@ -38,6 +41,7 @@ class MeIn(BaseModel):
     display_name: str | None = None
     bio: str | None = Field(default=None, max_length=300)  # 최종 길이(150)는 정리 후 검사
     is_private: StrictBool | None = None  # "yes" 같은 값을 참으로 바꿔 받지 않음
+    reminders_enabled: StrictBool | None = None  # 저녁 기록 알림
 
     @field_validator("display_name")
     @classmethod
@@ -61,7 +65,7 @@ class MeIn(BaseModel):
             raise ValueError("150자, 4줄까지, 제어문자 금지")
         return v
 
-    @field_validator("is_private")
+    @field_validator("is_private", "reminders_enabled")
     @classmethod
     def _priv(cls, v: bool | None) -> bool:
         if v is None:
@@ -96,6 +100,7 @@ def _me_out(request: Request, u: User) -> MeOut:
         display_name=u.display_name,
         bio=u.bio,
         is_private=u.is_private,
+        reminders_enabled=u.reminders_enabled,
         avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
     )
 
@@ -103,6 +108,21 @@ def _me_out(request: Request, u: User) -> MeOut:
 @router.get("", response_model=MeOut)
 def get_me(request: Request, me: User = Depends(get_current_user)):
     return _me_out(request, me)
+
+
+class StreakOut(BaseModel):
+    current: int
+    best: int
+    today_done: bool
+    freeze_used_this_week: bool
+    week: list[str]
+
+
+@router.get("/streak", response_model=StreakOut)
+def get_streak(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    today = kst_today()
+    s = compute_streak(published_days(db, me.id, today), today)
+    return StreakOut(**s.__dict__)
 
 
 @router.patch("", response_model=MeOut)
