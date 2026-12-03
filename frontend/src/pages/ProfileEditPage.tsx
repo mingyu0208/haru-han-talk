@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { Me } from "../api/types";
@@ -6,7 +6,7 @@ import { useAuth, useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { Avatar, BackBar, ErrorBox } from "../components/ui";
 import { errorText } from "../lib/hooks";
-import { disablePush, enablePush, pushSupported } from "../lib/push";
+import { deviceSubscribed, disablePush, enablePush } from "../lib/push";
 
 const BIO_MAX = 150;
 
@@ -19,7 +19,11 @@ export function ProfileEditPage() {
   const [name, setName] = useState(me.display_name);
   const [bio, setBio] = useState(me.bio);
   const [priv, setPriv] = useState(me.is_private);
-  const [remind, setRemind] = useState(me.reminders_enabled && pushSupported() && Notification.permission === "granted");
+  // 스위치는 '이 기기가 실제로 받는 중인지'로 보여 준다(계정 설정만 켜져 있고 이 기기 구독이 없을 수 있음)
+  const [remind, setRemind] = useState(false);
+  useEffect(() => {
+    if (me.reminders_enabled) deviceSubscribed().then(setRemind, () => setRemind(false));
+  }, [me.reminders_enabled]);
   const [remindMsg, setRemindMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

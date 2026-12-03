@@ -49,3 +49,10 @@ export async function disablePush(): Promise<void> {
   await api.delJson("/me/push-subscriptions", { endpoint: sub.endpoint }).catch(() => {});
   await sub.unsubscribe().catch(() => {});
 }
+
+/** 이 기기가 실제로 알림을 받는 중인가(권한 허용 + 브라우저 구독 있음). 로그아웃 때 구독은 해지된다. */
+export async function deviceSubscribed(): Promise<boolean> {
+  if (!pushSupported() || Notification.permission !== "granted") return false;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return !!(await reg?.pushManager.getSubscription());
+}
