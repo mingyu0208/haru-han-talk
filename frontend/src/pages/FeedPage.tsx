@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import type { FeedPost, Page } from "../api/types";
+import { Icon } from "../components/Icon";
 import { Avatar, ErrorBox, Loading, MeButton } from "../components/ui";
 import { shortDay } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
@@ -54,6 +55,7 @@ function Post({ p }: { p: FeedPost }) {
           {p.photos.map((ph, n) => (
             <Link key={ph.id} to={day} aria-label={many ? `${n + 1}번째 사진 ${ph.label ?? ""}`.trim() : undefined}>
               <img className="hero-photo" src={ph.thumb_url} alt={ph.label ?? "사진"} loading="lazy" />
+              {ph.media_type === "video" && <span className="play-badge big" aria-label="영상, 눌러서 보기"><Icon name="play" size={22} /></span>}
             </Link>
           ))}
         </div>

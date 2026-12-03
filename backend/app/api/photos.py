@@ -21,6 +21,7 @@ from app.core.errors import AppError
 from app.core.time import kst_today
 from app.models import Category, Photo, PhotoCategory, User
 from app.photos.processing import InvalidImage, Processed, TooManyPixels, process_image
+from app.photos.video import InvalidVideo, VideoTooLarge, VideoTooLong, process_video
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/photos", tags=["photos"])
@@ -28,12 +29,14 @@ router = APIRouter(prefix="/photos", tags=["photos"])
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
 UPLOADS_PER_HOUR = 30
+VIDEOS_PER_HOUR = 10  # 영상은 변환에 CPU를 많이 쓴다
 MIN_DATE = date(1900, 1, 1)
 Visibility = Literal["public", "followers", "private"]
 
 
 class UploadedPhoto(BaseModel):
     id: uuid.UUID
+    media_type: str = "image"
     status: str
     ai_status: str
     taken_date: date
@@ -65,8 +68,11 @@ class PhotoOut(BaseModel):
     height: int
     category_ids: list[uuid.UUID]
     ai: AiOut | None
-    image_url: str
+    image_url: str  # 영상이면 첫 화면(포스터)
     thumb_url: str
+    media_type: str
+    video_url: str | None
+    duration_ms: int | None
 
 
 def _read_limited(f: UploadFile) -> bytes:
@@ -163,6 +169,91 @@ def upload_photos(
 # ---------- 조회·확정·수정·숨김·삭제 (6단계) ----------
 
 
+@router.post("/video", status_code=201, response_model=UploadOut)
+def upload_video(
+    request: Request,
+    background: BackgroundTasks,
+    file: Annotated[UploadFile, File()],
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """영상 한 개 → draft. 이후 확정·수정·공개 범위·삭제는 사진과 같은 API를 쓴다.
+
+    MP4로 다시 만들고(메타데이터 제거) 첫 화면을 포스터 사진으로 저장한다. 최대 60초·100MB.
+    """
+    enforce_rate_limit(
+        request,
+        [
+            (f"upload:{user.id}", UPLOADS_PER_HOUR, 3600),
+            (f"video:{user.id}", VIDEOS_PER_HOUR, 3600),
+        ],
+    )
+    try:
+        v = process_video(file.file)
+    except VideoTooLarge:
+        raise AppError(413, "FILE_TOO_LARGE", "영상은 100MB까지 올릴 수 있습니다.") from None
+    except VideoTooLong:
+        raise AppError(400, "VIDEO_TOO_LONG", "영상은 60초까지 올릴 수 있습니다.") from None
+    except InvalidVideo:
+        raise AppError(
+            400, "INVALID_VIDEO", "MP4·MOV·WEBM 영상만 올릴 수 있습니다(재생할 수 없는 파일)."
+        ) from None
+
+    storage = request.app.state.storage
+    provider = request.app.state.ai_provider
+    stored: list[str] = []
+    try:
+        keys = {k: uuid.uuid4().hex for k in ("video", "image", "thumb")}
+        storage.put(keys["video"], v.video, "video/mp4")
+        stored.append(keys["video"])
+        storage.put(keys["image"], v.poster.image, "image/jpeg")
+        stored.append(keys["image"])
+        storage.put(keys["thumb"], v.poster.thumb, "image/jpeg")
+        stored.append(keys["thumb"])
+        ph = Photo(
+            owner_id=user.id,
+            media_type="video",
+            video_key=keys["video"],
+            duration_ms=v.duration_ms,
+            storage_key=keys["image"],
+            thumb_key=keys["thumb"],
+            width=v.poster.width,
+            height=v.poster.height,
+            taken_date=v.taken_date or kst_today(),
+            date_source="exif" if v.taken_date else "upload",  # 영상 정보의 촬영 시각
+            ai_status="disabled" if provider is None else "pending",
+        )
+        db.add(ph)
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("영상 저장 실패: 올린 파일을 정리합니다")
+        for key in stored:
+            try:
+                storage.delete(key)
+            except Exception:
+                log.exception("저장소 정리 실패 key=%s", key)
+        raise AppError(503, "STORAGE_UNAVAILABLE", "잠시 후 다시 시도해 주세요.") from None
+
+    if provider is not None:  # AI는 첫 화면 사진으로 이름·카테고리를 추천한다
+        factory = request.app.state.session_factory
+        background.add_task(analyze_photo, factory, provider, ph.id, v.poster.image)
+
+    return UploadOut(
+        photos=[
+            UploadedPhoto(
+                id=ph.id,
+                media_type="video",
+                status=ph.status,
+                ai_status=ph.ai_status,
+                taken_date=ph.taken_date,
+                date_source=ph.date_source,
+                thumb_url=storage.presign(ph.thumb_key),
+            )
+        ]
+    )
+
+
 def _not_found() -> AppError:
     # 남의 사진·없는 사진·삭제된 사진 모두 같은 404(존재 여부 숨김)
     return AppError(404, "PHOTO_NOT_FOUND", "사진을 찾을 수 없습니다.")
@@ -229,6 +320,9 @@ def _out(request: Request, db: Session, ph: Photo, viewer: User) -> PhotoOut:
         else None,
         image_url=storage.presign(ph.storage_key),
         thumb_url=storage.presign(ph.thumb_key),
+        media_type=ph.media_type,
+        video_url=storage.presign(ph.video_key) if ph.video_key else None,
+        duration_ms=ph.duration_ms,
     )
 
 
@@ -374,7 +468,9 @@ def delete_photo(
     ph.deleted_at = datetime.now(UTC)
     db.commit()
     storage = request.app.state.storage
-    for key in (ph.storage_key, ph.thumb_key):  # 개인정보: 파일은 즉시 지운다
+    for key in (ph.storage_key, ph.thumb_key, ph.video_key):  # 개인정보: 파일은 즉시 지운다
+        if key is None:
+            continue
         try:
             storage.delete(key)
         except Exception:

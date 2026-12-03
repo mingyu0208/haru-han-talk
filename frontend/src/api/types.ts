@@ -1,6 +1,7 @@
 // 백엔드 응답 형식 (backend/app/api/*.py 의 pydantic 모델과 같게 유지)
 
 export type Visibility = "public" | "followers" | "private";
+export type MediaType = "image" | "video";
 export type AiStatus = "pending" | "done" | "low_confidence" | "failed" | "disabled";
 
 export type Me = { id: string; handle: string; display_name: string; bio: string; is_private: boolean; avatar_url: string | null };
@@ -9,6 +10,7 @@ export type Category = { id: string; name: string; is_system: boolean };
 
 export type UploadedPhoto = {
   id: string;
+  media_type?: MediaType;
   status: string;
   ai_status: AiStatus;
   taken_date: string;
@@ -29,8 +31,11 @@ export type Photo = {
   height: number;
   category_ids: string[];
   ai: { status: AiStatus; label: string | null; confidence: number | null; suggested_category_ids: string[] } | null;
-  image_url: string;
+  image_url: string; // 영상이면 첫 화면(포스터)
   thumb_url: string;
+  media_type: MediaType;
+  video_url: string | null;
+  duration_ms: number | null;
 };
 
 export type CalendarDay = { date: string; count: number; cover_thumb_url: string };
@@ -44,6 +49,9 @@ export type DayPhoto = {
   categories: { id: string; name: string }[];
   image_url: string;
   thumb_url: string;
+  media_type: MediaType;
+  video_url: string | null;
+  duration_ms: number | null;
   like_count: number;
   comment_count: number;
   liked_by_me: boolean;
@@ -81,12 +89,12 @@ export type Notification = {
   created_at: string;
 };
 
-export type ListPhoto = { id: string; taken_date: string; label: string | null; thumb_url: string };
+export type ListPhoto = { id: string; taken_date: string; label: string | null; thumb_url: string; media_type: MediaType };
 // 피드 한 칸 = 한 사람의 같은 날 기록 묶음(옆으로 넘김). 사진은 올린 순서, 최대 20장
 export type FeedPost = {
   owner: UserRef;
   taken_date: string;
-  photos: { id: string; label: string | null; thumb_url: string }[];
+  photos: { id: string; label: string | null; thumb_url: string; media_type: MediaType }[];
   count: number;
 };
 export type Page<K extends string, T> = { [k in K]: T[] } & { next_cursor: string | null };
