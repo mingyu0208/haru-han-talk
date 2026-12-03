@@ -186,10 +186,14 @@ img { display: block; }
 .notif.unread::before { content: ""; position: absolute; left: -12px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--cider); }
 
 /* ---------- 떠 있는 유리 탭 바 (아이콘은 테두리 없는 라인 아이콘만) ---------- */
-.dock { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; height: var(--nav-h); border-radius: 24px; background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 10px 30px rgba(14, 42, 48, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.6); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 10; }
-.dock a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: var(--ink-3); position: relative; padding: 6px 0; }
-.dock a.active { color: var(--ink); }
-.dock .shoot { width: 48px; height: 48px; border-radius: 16px; background: var(--pop); color: #fff; justify-content: center; margin: 0 auto; padding: 0; box-shadow: 0 6px 16px rgba(25, 195, 160, 0.4); }
+/* 탭바: 아이폰 리퀴드 글래스처럼. 떠 있는 알약 + 투명 유리 + 위쪽 빛 반사, 고른 탭 뒤엔 옅은 유리 방울 */
+.dock { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; height: var(--nav-h); padding: 0 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.46); -webkit-backdrop-filter: blur(24px) saturate(1.9) brightness(1.04); backdrop-filter: blur(24px) saturate(1.9) brightness(1.04); box-shadow: 0 14px 34px rgba(14, 42, 48, 0.14), 0 2px 6px rgba(14, 42, 48, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 1px rgba(255, 255, 255, 0.35), inset 0 0 0 0.5px rgba(14, 42, 48, 0.06); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 10; isolation: isolate; }
+.dock::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 48%, rgba(255, 255, 255, 0) 60%, rgba(226, 247, 241, 0.25) 100%); pointer-events: none; z-index: -1; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .dock { background: rgba(255, 255, 255, 0.94); } }
+.dock a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 52px; margin: 0 2px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--ink-2); position: relative; transition: background 0.2s, color 0.2s; }
+.dock a.active { color: var(--cider-deep); background: rgba(226, 247, 241, 0.72); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 4px rgba(14, 42, 48, 0.06); }
+.dock .shoot { width: 50px; height: 50px; border-radius: 50%; background: var(--pop); color: #fff; justify-content: center; margin: 0 auto; padding: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(10, 127, 104, 0.25), 0 6px 18px rgba(25, 195, 160, 0.38); }
+@media (prefers-reduced-motion: reduce) { .dock a { transition: none; } }
 .badge { position: absolute; top: 0; left: calc(50% + 4px); min-width: 16px; height: 16px; background: var(--heart); color: #fff; font-size: 10px; font-weight: 800; border-radius: 8px; padding: 0 4px; display: flex; align-items: center; justify-content: center; }
 
 .menu { position: absolute; right: 20px; top: 66px; z-index: 5; background: var(--white); border-radius: 18px; padding: 14px; min-width: 180px; box-shadow: 0 12px 32px rgba(14, 42, 48, 0.14); }
@@ -292,3 +296,16 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .check-row small { display: block; margin-top: 4px; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .check-row .check { transition: none; } }
 .check-row .check svg { stroke-width: 3; }
+
+/* 피드: 한 사람의 같은 날 기록은 한 장으로 묶고 옆으로 넘긴다 */
+.slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; border-radius: 24px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.slides::-webkit-scrollbar { display: none; }
+.slides > a { flex: 0 0 100%; scroll-snap-align: center; }
+.slides .hero-photo { display: block; }
+.slide-wrap { position: relative; }
+.slide-count { position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-variant-numeric: tabular-nums; pointer-events: none; }
+.dots { display: flex; justify-content: center; gap: 5px; margin-top: 10px; }
+.dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--hair); transition: background 0.2s, width 0.2s; }
+.dots span.on { width: 16px; border-radius: 3px; background: var(--cider); }
+@media (prefers-reduced-motion: reduce) { .dots span { transition: none; } }
+.me-btn { margin: -8px -8px -8px 8px; }

@@ -82,7 +82,13 @@ export type Notification = {
 };
 
 export type ListPhoto = { id: string; taken_date: string; label: string | null; thumb_url: string };
-export type FeedPhoto = ListPhoto & { owner: UserRef };
+// 피드 한 칸 = 한 사람의 같은 날 기록 묶음(옆으로 넘김). 사진은 올린 순서, 최대 20장
+export type FeedPost = {
+  owner: UserRef;
+  taken_date: string;
+  photos: { id: string; label: string | null; thumb_url: string }[];
+  count: number;
+};
 export type Page<K extends string, T> = { [k in K]: T[] } & { next_cursor: string | null };
 
 export const VISIBILITY_LABEL: Record<Visibility, string> = {

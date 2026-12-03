@@ -53,7 +53,8 @@ def test_private_account_hidden_from_public_feed_but_not_friends(auth_client):
     set_private(auth_client, owner)
 
     def feed(h):
-        return [p["id"] for p in auth_client.get(f"{API}/feed/public", headers=h).json()["photos"]]
+        body = auth_client.get(f"{API}/feed/public", headers=h).json()
+        return [p["id"] for post in body["posts"] for p in post["photos"]]
 
     assert pid not in feed(stranger)
     assert pid in feed(friend)

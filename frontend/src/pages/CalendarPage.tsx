@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { CalendarDay, Category } from "../api/types";
-import { useAuth, useMe } from "../auth";
+import { useMe } from "../auth";
 import { DatePicker } from "../components/DatePicker";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
-import { Avatar, ErrorBox } from "../components/ui";
+import { ErrorBox, MeButton } from "../components/ui";
 import { addMonths, kstToday, monthOf } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
@@ -95,24 +95,10 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
 }
 
 function MyHeader() {
-  const me = useMe();
-  const { logout } = useAuth();
-  const [open, setOpen] = useState(false);
   return (
     <div className="bar">
       <p className="wordmark grow">하루한<i>톡!</i></p>
-      <button className="icon-btn" aria-label="내 메뉴" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Avatar name={me.display_name} url={me.avatar_url} size="sm" />
-      </button>
-      {open && (
-        <div className="menu">
-          <p className="lead" style={{ marginBottom: 10 }}>{me.display_name}</p>
-          <div className="menu-actions">
-            <Link className="pill soft" to="/me">내 프로필</Link>
-            <button className="pill soft" onClick={() => logout()}>로그아웃</button>
-          </div>
-        </div>
-      )}
+      <MeButton />
     </div>
   );
 }

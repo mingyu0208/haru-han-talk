@@ -15,10 +15,12 @@ test("프로필: 꾸미기(사진·소개) → 내 기록 격자 → 비공개�
   await a.page.getByRole("button", { name: "기록하기" }).click();
   await expect(a.page.getByTestId("photo-label")).toHaveText("떡볶이");
 
-  // 홈 메뉴 → 내 프로필: 격자에 방금 기록, 숫자 1
-  await a.page.goto("/");
-  await a.page.getByRole("button", { name: "내 메뉴" }).click();
-  await a.page.getByRole("link", { name: "내 프로필" }).click();
+  // 어느 탭에서든 오른쪽 위 내 사진을 누르면 바로 내 프로필
+  for (const tab of ["/", "/feed", "/friends", "/notifications"]) {
+    await a.page.goto(tab);
+    await expect(a.page.getByTestId("me-button")).toHaveAttribute("href", "/me");
+  }
+  await a.page.getByTestId("me-button").click();
   await expect(a.page).toHaveURL(/\/me$/);
   await expect(a.page.getByTestId("count-posts")).toHaveText("1");
   await expect(a.page.getByTestId("profile-grid").locator("img")).toHaveCount(1);
@@ -60,6 +62,13 @@ test("프로필: 꾸미기(사진·소개) → 내 기록 격자 → 비공개�
   // 격자 사진을 누르면 그날로
   await b.page.getByTestId("profile-grid").getByRole("button").first().click();
   await expect(b.page.getByTestId("photo-label")).toHaveText("떡볶이");
+
+  // 내 프로필 안에서 로그아웃(한 번 더 확인)
+  await a.page.getByRole("button", { name: "로그아웃" }).click();
+  await a.page.getByRole("button", { name: "정말 로그아웃" }).click();
+  await expect(a.page).toHaveURL(/\/login$/);
+  // 남의 프로필에는 로그아웃 없음
+  await expect(b.page.getByRole("button", { name: "로그아웃" })).toHaveCount(0);
 
   // 달력 탭도 그대로
   await b.page.goto(`/u/${a.handle}?tab=cal`);
