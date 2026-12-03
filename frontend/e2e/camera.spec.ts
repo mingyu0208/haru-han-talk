@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { newUser } from "./helpers";
+import { newUser, passStreak } from "./helpers";
 
 // 크로미움의 가짜 카메라·마이크(움직이는 시험 화면 + 삐 소리)로 실제 촬영 흐름을 돌린다
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -43,6 +43,7 @@ test("카메라: 누르면 사진, 꾹 누르면 영상 → 왼쪽 아래 쌓임
   await a.page.getByLabel("이름").fill("찍은 영상");
   await a.page.getByRole("radio", { name: "전체 공개" }).click();
   await a.page.getByRole("button", { name: "기록하기" }).click();
+  await passStreak(a.page, a.handle);
 
   // 그날 화면에서 영상이 실제로 재생 가능한 MP4로 내려온다(nginx → 저장소, Range 요청)
   await expect(a.page.getByTestId("photo-label")).toHaveText("찍은 사진");

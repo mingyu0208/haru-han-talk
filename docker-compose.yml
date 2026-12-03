@@ -97,6 +97,10 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      # 웹 푸시(저녁 기록 알림). 비어 있으면 알림만 꺼짐
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@haru.invalid}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
       interval: 5s
@@ -106,6 +110,28 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       storage: { condition: service_healthy }
+    networks: [internal]
+
+  # 저녁 기록 알림(웹 푸시). 같은 백엔드 이미지로 1분마다 대상을 찾아 보낸다.
+  # 백엔드와 분리해, 백엔드를 여러 개 띄워도 같은 알림이 중복으로 가지 않게 한다.
+  reminder:
+    image: haru-backend:dev
+    command: ["python", "-m", "app.reminders"]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DATABASE_URL: postgresql+psycopg://haru_app:${DB_APP_PASSWORD}@db:5432/haru
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      S3_ENDPOINT: http://storage:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      JWT_SECRET: ${JWT_SECRET:?.env 필요}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@haru.invalid}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      backend: { condition: service_healthy }
+    restart: unless-stopped
     networks: [internal]
 
   nginx:

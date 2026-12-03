@@ -31,3 +31,12 @@ def test_secrets_not_exposed_in_repr():
     s = make_settings(jwt_secret="super-secret-value-" + "x" * 30)
     assert "super-secret-value" not in repr(s)
     assert "super-secret-value" not in str(s.model_dump())
+
+
+def test_vapid_keys_must_come_together():
+    with pytest.raises(ValidationError, match="VAPID"):
+        make_settings(vapid_public_key="pub")
+    with pytest.raises(ValidationError, match="VAPID"):
+        make_settings(vapid_private_key="priv")
+    assert make_settings().push_enabled is False
+    assert make_settings(vapid_public_key="pub", vapid_private_key="priv").push_enabled is True

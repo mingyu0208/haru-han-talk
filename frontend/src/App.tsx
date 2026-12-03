@@ -13,6 +13,7 @@ import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
+import { StreakPage } from "./pages/StreakPage";
 import { UploadPage } from "./pages/UploadPage";
 
 /** 모든 화면은 로그인 필요(요구사항: 비로그인 접근 없음). 서버도 401로 막는다. */
@@ -61,6 +62,7 @@ export function App() {
             <Route path="/u/:handle/day/:date" element={<DayPage />} />
             <Route path="/upload" element={<UploadPage />} />
             <Route path="/camera" element={<CameraPage />} />
+            <Route path="/streak" element={<StreakPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

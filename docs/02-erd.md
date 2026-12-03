@@ -18,6 +18,8 @@ erDiagram
     photos ||--o{ comments : ""
     users ||--o{ comments : "writes"
     users ||--o{ notifications : "receives"
+    users ||--o{ push_subscriptions : "기기"
+    users ||--o{ reminder_log : "보낸 알림"
 
     users {
         uuid id PK
@@ -25,7 +27,21 @@ erDiagram
         varchar display_name "1~20자"
         text password_hash "argon2id"
         timestamptz created_at
+        boolean reminders_enabled "저녁 기록 알림(기본 켜짐)"
         timestamptz deleted_at "탈퇴(소프트 삭제)"
+    }
+    push_subscriptions {
+        uuid id PK
+        uuid user_id FK "CASCADE"
+        varchar endpoint UK "https + 허용 푸시 서비스만(SSRF 방지)"
+        varchar p256dh
+        varchar auth
+        timestamptz last_success_at
+    }
+    reminder_log {
+        uuid user_id PK "FK CASCADE"
+        date day PK "KST"
+        smallint slot PK "21 | 23 — 같은 알림 1번만"
     }
     refresh_tokens {
         uuid id PK
@@ -67,6 +83,7 @@ erDiagram
         varchar label "사용자가 확정한 이름"
         varchar memo "최대 500자"
         varchar ai_status "pending | done | low_confidence | failed | disabled"
+        timestamptz published_at "게시한 순간 — 연속 기록 기준(KST 날짜)"
         varchar ai_label
         real ai_confidence
         varchar visibility "public | followers | private"

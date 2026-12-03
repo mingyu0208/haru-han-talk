@@ -4,7 +4,7 @@ export type Visibility = "public" | "followers" | "private";
 export type MediaType = "image" | "video";
 export type AiStatus = "pending" | "done" | "low_confidence" | "failed" | "disabled";
 
-export type Me = { id: string; handle: string; display_name: string; bio: string; is_private: boolean; avatar_url: string | null };
+export type Me = { id: string; handle: string; display_name: string; bio: string; is_private: boolean; avatar_url: string | null; reminders_enabled: boolean };
 export type UserRef = { handle: string; display_name: string };
 export type Category = { id: string; name: string; is_system: boolean };
 
@@ -103,4 +103,15 @@ export const VISIBILITY_LABEL: Record<Visibility, string> = {
   public: "전체 공개",
   followers: "친구 공개",
   private: "나만 보기",
+};
+
+export type StreakDay = "done" | "frozen" | "missed" | "today" | "future";
+
+/** GET /me/streak */
+export type Streak = {
+  current: number;
+  best: number;
+  today_done: boolean;
+  freeze_used_this_week: boolean;
+  week: StreakDay[];
 };

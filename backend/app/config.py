@@ -47,6 +47,17 @@ class Settings(BaseSettings):
     kakao_rest_api_key: str | None = None
     kakao_client_secret: SecretStr | None = None
 
+    # 웹 푸시(저녁 기록 알림). 둘 다 비어 있으면 푸시만 꺼지고 나머지는 동작한다.
+    # 만들기: python -m app.vapid_keygen  (scripts/init-env.sh 가 .env에 자동으로 넣는다)
+    vapid_private_key: SecretStr | None = None
+    vapid_public_key: str | None = None
+    # 푸시 서버가 문제 생기면 연락할 곳. 운영 때 실제 주소로 바꾼다.
+    vapid_subject: str = "mailto:admin@haru.invalid"
+
+    @property
+    def push_enabled(self) -> bool:
+        return bool(self.vapid_private_key and self.vapid_public_key)
+
     @property
     def oauth_providers(self) -> list[str]:
         out = []
@@ -79,6 +90,9 @@ class Settings(BaseSettings):
 
         if self.ai_provider == "gemini" and not (self.gemini_api_key and self.gemini_model):
             raise ValueError("AI_PROVIDER=gemini 이면 GEMINI_API_KEY와 GEMINI_MODEL이 필요합니다.")
+
+        if bool(self.vapid_private_key) != bool(self.vapid_public_key):
+            raise ValueError("VAPID_PRIVATE_KEY와 VAPID_PUBLIC_KEY는 함께 설정해야 합니다.")
 
         if bool(self.google_client_id) != bool(self.google_client_secret):
             raise ValueError("GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET은 함께 설정해야 합니다.")

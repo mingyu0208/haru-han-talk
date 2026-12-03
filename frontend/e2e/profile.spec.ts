@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { newUser, PHOTO } from "./helpers";
+import { newUser, passStreak, PHOTO } from "./helpers";
 
 const XSS = `<img src=x onerror="alert('bio')">`;
 
@@ -14,6 +14,7 @@ test("프로필: 꾸미기(사진·소개) → 내 기록 격자 → 비공개�
   await a.page.getByLabel("이름").fill("떡볶이");
   await a.page.getByRole("radio", { name: "전체 공개" }).click();
   await a.page.getByRole("button", { name: "기록하기" }).click();
+  await passStreak(a.page, a.handle);
   await expect(a.page.getByTestId("photo-label")).toHaveText("떡볶이");
 
   // 어느 탭에서든 오른쪽 위 내 사진을 누르면 바로 내 프로필

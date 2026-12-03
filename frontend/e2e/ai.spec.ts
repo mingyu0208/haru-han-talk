@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { newUser, PHOTO } from "./helpers";
+import { newUser, passStreak, PHOTO } from "./helpers";
 
 /**
  * 개발 환경은 AI_PROVIDER=disabled 라서 실제 AI 결과가 나오지 않는다.
@@ -57,6 +57,7 @@ test("AI 추천 → '맞아요'를 누르면 추천 이름·카테고리로 기�
 
   await page.getByRole("button", { name: "맞아요" }).click();
   await page.getByRole("button", { name: "기록하기" }).click();
+  await passStreak(page, u.handle);
   await expect(page.getByTestId("photo-label")).toHaveText("페퍼로니 피자");
   await expect(page.locator(".tag", { hasText: "#피자" })).toBeVisible();
   // 업로드 전 화면 검사: 6장은 고를 수 없다(실제 제한은 서버가 400으로 한 번 더 막음)

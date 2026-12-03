@@ -41,3 +41,10 @@ export async function newUser(browser: Browser, prefix: string, name: string) {
   await expect(page.getByTestId("month")).toBeVisible(); // 가입 후 자동 로그인 → 내 달력
   return { ctx, page, handle, name, problems };
 }
+
+/** 그날 첫 기록이면 축하 화면(/streak)이 뜬다 → 확인 후 그날 상세로 이동 */
+export async function passStreak(page: Page, handle: string, date = kstToday()) {
+  await expect(page.getByTestId("streak-count")).toBeVisible();
+  await page.getByTestId("streak-ok").click();
+  await page.goto(`/u/${handle}/day/${date}`);
+}

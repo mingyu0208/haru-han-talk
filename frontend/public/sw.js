@@ -46,3 +46,37 @@ self.addEventListener("fetch", (e) => {
     );
   }
 });
+
+// ---------- 저녁 기록 알림(웹 푸시) ----------
+// 서버(reminder)가 보낸 {title, body, url}. 내용에는 일수만 있고 개인 정보는 없다.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try {
+    d = e.data ? e.data.json() : {};
+  } catch {
+    d = {};
+  }
+  e.waitUntil(
+    self.registration.showNotification(d.title || "하루한톡", {
+      body: d.body || "오늘 하루를 사진 한 장으로 남겨 보세요",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: "haru-reminder", // 같은 날 두 번째 알림은 첫 알림을 바꿔치기
+      data: { url: d.url },
+    }),
+  );
+});
+
+// 알림을 누르면 카메라로. 같은 출처의 경로("/..."로 시작, "//" 제외)만 연다.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const raw = e.notification.data && e.notification.data.url;
+  const path = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const w = wins.find((c) => new URL(c.url).origin === self.location.origin);
+      if (w) return w.focus().then((c) => c.navigate(path));
+      return self.clients.openWindow(path);
+    }),
+  );
+});

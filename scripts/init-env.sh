@@ -19,3 +19,4 @@ out = re.sub(r"^([A-Z0-9_]+)=change-me\S*$", repl, src, flags=re.M)
 open(".env", "w", encoding="utf-8").write(out)
 PY
 echo ".env 생성 완료 (권한: $(stat -c %a .env))"
+./scripts/vapid-keys.sh
