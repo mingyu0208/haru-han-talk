@@ -242,6 +242,30 @@
 | 서비스 워커 캐시 정책은 자동 테스트가 없음 | 프로덕션 빌드에서만 등록됨 | 배포 단계에서 오프라인·로그아웃 시나리오 수동 확인 |
 | 탭을 새로 열 때마다 refresh 호출 | 토큰을 저장소에 두지 않은 대가 | refresh 회전·재사용 탐지(2단계)로 충분하다고 판단 |
 
+## 소셜 로그인 (구글·카카오, 2026-12-03)
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| S-1 | 로그인 CSRF(공격자 계정으로 피해자를 로그인시킴) | 무작위 state를 Redis와 브라우저 쿠키(HttpOnly, Lax) 둘 다에 두고 콜백에서 일치 확인, 한 번만 사용, 시작한 제공자와 같은지 확인 | `test_callback_requires_matching_state_cookie`, `test_state_is_single_use`, `test_state_bound_to_provider` |
+| S-2 | 가로챈 인가 코드 재사용 | 구글은 PKCE(S256). 코드 교환은 서버에서 비밀값과 함께 | `test_pkce_verifier_passed_to_exchange`, `test_google_exchange_sends_secret_and_verifier` |
+| S-3 | 같은 이메일로 남의 계정에 들어가기 | 이메일을 받지 않음. (제공자, 고유 번호)로만 찾고 기존 계정과 자동으로 합치지 않음 | `test_same_subject_other_provider_is_different_account` |
+| S-4 | 오픈 리다이렉트 | 돌아갈 주소를 입력으로 받지 않음(`/`, `/signup/social`, `/login?oauth_error=` 고정) | `test_redirects_never_use_input` |
+| S-5 | 오류 문구로 화면 조작 | 화면은 정해진 코드만 문구로 바꾸고 모르는 값은 일반 문구 | E2E `social.spec.ts` |
+| S-6 | 가입 표 탈취·재사용 | 제공자 정보는 Redis에만, 브라우저엔 무작위 표(HttpOnly, Strict, 15분). 가입 성공 시 폐기. 가입 POST는 CSRF 헤더 필수 | `test_new_user_signup_flow_creates_passwordless_account`, `test_social_signup_requires_csrf_header_and_ticket` |
+| S-7 | 비밀번호 없는 계정에 비밀번호 로그인 | `password_hash`가 NULL이면 같은 비용의 가짜 비교 후 실패(같은 오류 문구) | `test_passwordless_account_cannot_password_login` |
+| S-8 | 제공자 응답 조작·이상값 | 고유 번호 형식 검사(구글 문자열, 카카오 양의 정수), 이름은 제어문자 제거·20자, 네트워크 오류는 일반 실패로 | `test_oauth_units.py` |
+| S-9 | 키 설정 실수 | ID와 비밀값은 함께 있어야 시작. 카카오는 Client Secret 필수. 운영에서 소셜 로그인을 켜면 PUBLIC_BASE_URL은 https | `test_settings_require_pairs_and_https_in_prod`, `test_prod_with_social_login_requires_https_base_url` |
+
+테스트가 결함을 잡는지 확인(2026-12-03): 쿠키 state 검사 제거·state 재사용 허용·제공자 바인딩 제거·탈퇴 사용자 로그인 허용·CSRF 헤더 제거·가입 표 재사용 허용 → 각각 실패. 처음엔 '표 재사용'이 잡히지 않아(응답이 쿠키를 지워서 우연히 통과) 같은 표를 다시 보내는 검사를 추가했다.
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 실제 구글·카카오 왕복은 미확인 | 키가 아직 없음 | 키를 받으면 직접 로그인 1회 확인 |
+| 카카오는 PKCE를 쓰지 않음 | 지원 여부를 확인하지 못함 | state + Client Secret으로 방어. 지원이 확인되면 추가 |
+| 애플 로그인 없음 | 유료 개발자 등록 + https 도메인 필요 | 배포 단계에서 검토 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

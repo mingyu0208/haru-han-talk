@@ -30,6 +30,31 @@
 // 401 (아이디가 없든 비밀번호가 틀리든 같은 메시지): {"error":{"code":"INVALID_CREDENTIALS"}}
 ```
 
+### 소셜 로그인 (구글·카카오)
+
+서버 키가 설정된 제공자만 동작한다(없으면 목록에서 빠지고 시작 주소는 404). 이메일은 받지 않고 제공자의 고유 번호(구글 `sub`, 카카오 `id`)로만 계정을 찾는다. 소셜로 가입한 계정은 비밀번호가 없어 비밀번호 로그인은 늘 실패한다.
+
+| 메서드 | 경로 | 설명 | 권한 / 제한 |
+|---|---|---|---|
+| GET | `/auth/oauth/providers` | 켜진 제공자 목록 `{"providers":["google","kakao"]}` | 공개 |
+| GET | `/auth/oauth/{p}/start` | 제공자 로그인 화면으로 302. `oauth_state` 쿠키(HttpOnly, Lax, 10분) | 📏 IP당 분당 30회 |
+| GET | `/auth/oauth/{p}/callback` | 제공자가 돌려보내는 주소. 결과에 따라 303 이동 | 📏 IP당 분당 30회 |
+| GET | `/auth/oauth/signup` | 가입 중인 표의 제공자·추천 이름 | `oauth_signup` 쿠키 |
+| POST | `/auth/oauth/signup` | 아이디·이름을 정해 가입 완료 → 토큰 + 리프레시 쿠키 | 쿠키 + `X-Requested-With`, 📏 일반 가입과 같은 한도 |
+
+```jsonc
+// callback 결과(돌아갈 주소는 서버 고정값만 씀)
+//   기존 사용자 → 303 /  + refresh_token 쿠키
+//   처음 온 사람 → 303 /signup/social + oauth_signup 쿠키(HttpOnly, Strict, 15분, 한 번만 사용)
+//   실패 → 303 /login?oauth_error=state|cancelled|failed|busy
+// POST /auth/oauth/signup
+{ "handle": "minji_k", "display_name": "민지" }
+// 200 { "access_token": "jwt", "expires_in": 900 }
+// 401 SIGNUP_EXPIRED, 409 HANDLE_TAKEN(표는 유지되어 다른 아이디로 재시도 가능), 409 ALREADY_SIGNED_UP
+```
+
+제공자 콘솔에 등록할 redirect URI: `{PUBLIC_BASE_URL}/api/v1/auth/oauth/{google|kakao}/callback`
+
 ## 2. 사용자
 
 | 메서드 | 경로 | 설명 | 권한 |

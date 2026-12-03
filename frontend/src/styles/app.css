@@ -214,3 +214,12 @@ img { display: block; }
   .splash .tok, .bubble { animation: none; }
   .dots-nav i { transition: none; }
 }
+
+/* 소셜 로그인 버튼: 색·문구는 각 제공자의 버튼 안내를 따른다(구글 흰 바탕+회색 테두리, 카카오 노랑) */
+.social-list { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 13px; margin-bottom: 4px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
+.social { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; border-radius: 14px; font-weight: 700; font-size: 15px; text-decoration: none; }
+.social.google { background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+.social.kakao { background: #fee500; color: rgba(0, 0, 0, 0.85); }
+.social:focus-visible { outline: 3px solid var(--cider); outline-offset: 2px; }

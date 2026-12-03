@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.runner import make_provider
-from app.api import auth, categories, feed, health, interactions, me, photos, users
+from app.api import auth, categories, feed, health, interactions, me, oauth, photos, users
+from app.auth.oauth import OAuthClient
 from app.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.middleware import SecurityHeadersMiddleware
@@ -37,6 +38,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.state.storage = S3Storage(settings)
     app.state.ai_provider = make_provider(settings)  # disabled면 None
+    app.state.oauth = OAuthClient(settings)  # 키 없는 제공자는 비활성
 
     app.add_middleware(
         CORSMiddleware,
@@ -50,6 +52,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(oauth.router, prefix=API_PREFIX)
     app.include_router(categories.router, prefix=API_PREFIX)
     app.include_router(photos.router, prefix=API_PREFIX)
     app.include_router(users.router, prefix=API_PREFIX)

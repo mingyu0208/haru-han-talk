@@ -10,6 +10,7 @@ type AuthState =
 type AuthApi = {
   state: AuthState;
   login: (handle: string, password: string) => Promise<void>;
+  socialSignup: (handle: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   setMe: (me: Me) => void;
 };
@@ -49,6 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: "in", me: await api.get<Me>("/me") });
   }, []);
 
+  const socialSignup = useCallback(async (handle: string, displayName: string) => {
+    await api.socialSignup(handle, displayName);
+    setState({ status: "in", me: await api.get<Me>("/me") });
+  }, []);
+
   const logout = useCallback(async () => {
     await api.logout();
     setState({ status: "out" });
@@ -56,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setMe = useCallback((me: Me) => setState({ status: "in", me }), []);
 
-  return <Ctx.Provider value={{ state, login, logout, setMe }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ state, login, socialSignup, logout, setMe }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth(): AuthApi {

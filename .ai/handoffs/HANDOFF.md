@@ -34,7 +34,8 @@
 | 7. 팔로우·차단 + 권한 매트릭스 | ✅ main에 merge됨 (PR #8) | 아래 3절 |
 | 8. 좋아요·댓글·알림 | ✅ main에 merge됨 (PR #9) | 아래 3절 |
 | 9. 전체 공개 피드 | ✅ main에 merge됨 (PR #10) | 아래 3절 |
-| **10. 웹 프론트엔드(PWA)** | ✅ 구현 완료 | 아래 3절 |
+| 10. 웹 프론트엔드(PWA) | ✅ main에 merge됨 (PR #11) | 아래 3절 |
+| **10-b. 구글·카카오 로그인** (사용자 추가 요청) | ✅ 구현 완료, 실제 왕복은 키 없어 미확인 | 아래 3절 |
 | 11. 보안 점검·문서 | ⬜ | `docs/04-plan.md` |
 
 ### 진행 방식 (2026-12-02 사용자 "개발 끝날때까지 너가 계속 진행해")
@@ -43,6 +44,14 @@
 - 사용자에게 묻는 것: 사용자만 줄 수 있는 것(API 키, 결제)과 요구사항에 없는 큰 방향만.
 
 ## 3. 검증 결과 (직접 실행한 것)
+
+### 10-b 구글·카카오 로그인 (2026-12-03)
+- 사용자 요청: "구글,카카오톡,애플로 회원가입" → 애플은 유료 개발자 등록과 https 도메인이 필요해 보류, 무료인 구글·카카오만(사용자 결정)
+- 서버가 처리하는 authorization code 방식. 처음 온 사람은 `/signup/social`에서 아이디만 정함. 이메일은 받지 않음
+- 마이그레이션 0008: `social_accounts` 테이블, `users.password_hash` NULL 허용
+- 백엔드 pytest 전체 통과(소셜 29개 추가, 종료 코드 0), 변이 6종 모두 잡힘. 프론트 단위 16, E2E 10/10
+- 가짜 키로 실제 nginx 경유 확인: 시작 → accounts.google.com 302(PKCE·state), 위조 콜백 → `/login?oauth_error=state`
+- 키를 받으면: `.env`에 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `KAKAO_REST_API_KEY`/`KAKAO_CLIENT_SECRET`. redirect URI는 `.env.example` 주석 참고
 
 ### 10단계 (2026-12-03)
 - 구성: React 19 + react-router 8 + Vite 8 + TypeScript 5.9, Pretendard. PC에 Node가 없어 모두 Docker로 실행: `scripts/frontend.sh <명령>`(node:22 컨테이너), `scripts/e2e.sh`(Playwright 1.65.2, nginx 네트워크 안에서 localhost:8080), `scripts/icons.sh`(아이콘 PNG 생성)
@@ -201,6 +210,8 @@
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main` — 10단계가 merge돼 있으면 `git checkout main && git pull --ff-only && git checkout -b feat/stage11-security`
 2. **11단계(보안 점검·문서)**: `docs/04-plan.md` 11단계 행. pip-audit, npm audit(`scripts/frontend.sh npm audit`), bandit, OWASP ZAP 기본 스캔(Docker 이미지), 이미지 취약점 스캔. 결과 보고서를 `docs/` 아래에 남기고 SECURITY.md 남은 위험 정리
 3. (사용자 몫) Gemini 키를 주면 `.env`에 설정 후 본인 사진으로 실제 호출 1회 확인
+4. (사용자 몫) 구글·카카오 키를 주면 `.env`에 넣고 실제 로그인 1회 확인
+5. 사용자 요청: 모든 개발이 끝나면 직접 눌러 볼 수 있는 화면을 보여줄 것(이 PC에서 `docker compose up -d` → http://localhost:8080, 예시 계정·사진 넣어 두기)
 
 ## 8. Skills Review (이번 세션)
 
