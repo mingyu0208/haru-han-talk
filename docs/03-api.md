@@ -147,6 +147,7 @@
 | 메서드 | 경로 | 설명 | 권한 |
 |---|---|---|---|
 | GET | `/users/{handle}/calendar?month=2026-12&category_id=` | 월간 달력 | 🔒 결과는 `can_view`인 사진만 |
+| GET | `/users/{handle}/recap?month=2026-11` | 월말 모아보기: 그달 기록을 촬영일→올린 순서로 최대 200개(`days`=기록한 날 수, 각 항목 `image_url`·`video_url`·`duration_ms`) | 🔒 동일 |
 | GET | `/users/{handle}/days/{date}` | 날짜 상세 (사진 목록·라벨·카테고리·메모·좋아요 수·댓글 수) | 🔒 동일 |
 | GET | `/users/{handle}/photos?cursor=&limit=20` | 사진 목록 탭 (최근 올린 순, limit 최대 50, 응답의 `next_cursor`로 다음 페이지) | 🔒 동일 |
 

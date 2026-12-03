@@ -365,6 +365,61 @@ def month_calendar(
     return CalendarOut(month=month, days=days)
 
 
+# ---------- 월말 모아보기 ----------
+
+RECAP_LIMIT = 200  # 한 달 기준 넉넉한 상한
+
+
+class RecapItem(BaseModel):
+    id: uuid.UUID
+    date: date
+    label: str | None
+    media_type: str
+    image_url: str
+    video_url: str | None
+    duration_ms: int | None
+
+
+class RecapOut(BaseModel):
+    month: str
+    days: int  # 기록한 날 수
+    items: list[RecapItem]
+
+
+@router.get("/{handle}/recap", response_model=RecapOut)
+def month_recap(
+    handle: str,
+    request: Request,
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
+    viewer: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """한 달 기록을 촬영일 → 올린 순서로. 보이는 범위는 달력과 같다."""
+    owner = _owner(db, handle, viewer, request)
+    y, m = map(int, month.split("-"))
+    first, last = date(y, m, 1), date(y, m, cal.monthrange(y, m)[1])
+    photos = db.scalars(
+        select(Photo)
+        .where(*_shown(viewer, owner), Photo.taken_date.between(first, last))
+        .order_by(Photo.taken_date, Photo.created_at, Photo.id)
+        .limit(RECAP_LIMIT)
+    ).all()
+    storage = request.app.state.storage
+    items = [
+        RecapItem(
+            id=p.id,
+            date=p.taken_date,
+            label=p.label,
+            media_type=p.media_type,
+            image_url=storage.presign(p.storage_key),
+            video_url=storage.presign(p.video_key) if p.video_key else None,
+            duration_ms=p.duration_ms,
+        )
+        for p in photos
+    ]
+    return RecapOut(month=month, days=len({i.date for i in items}), items=items)
+
+
 @router.get("/{handle}/days/{day}", response_model=DayDetailOut)
 def day_detail(
     handle: str,
