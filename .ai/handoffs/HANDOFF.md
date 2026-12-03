@@ -49,6 +49,11 @@
 
 ## 3. 검증 결과 (직접 실행한 것)
 
+### Gemini 실제 호출 (2026-12-03)
+- 키는 `.env`가 아니라 **Windows 사용자 환경 변수 `GEMINI_API_KEY`**(11-27 PAL용으로 사용자가 등록)에 있다. compose가 `${GEMINI_API_KEY:-}`로 호스트 값을 넘긴다. 키를 `.env`에 중복 저장하지 않음
+- `.env`: `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`(이날 200 응답. `gemini-3.8-flash`·`gemini-3.5-flash` 503, `gemini-flash-latest` 시간 초과, `gemini-2.5-flash` 404)
+- 앱 경유 확인: 가입 → 코드로 그린 피자 그림 업로드 → AI `done`, 라벨 '피자', 0.99, 추천 '피자'. 개발 DB에 시험 계정 `aitest_*` 하나 남음
+
 ### 11단계 보안 점검 (2026-12-03)
 - pip-audit 2.10.1 0건, npm audit 0건, bandit High·Medium 0(Low 2 = ffmpeg subprocess, 수용)
 - Trivy 0.77.0(HIGH·CRITICAL): web 80→0, redis 7→0, storage 7→0, backend 55→53(전부 데비안 수정판 없음), db 39→25(gosu의 Go stdlib)
@@ -231,7 +236,7 @@
 
 1. 상태 재확인: `git fetch origin && git log --oneline -5 origin/main`
 2. **사용자 요청: 직접 눌러 볼 수 있는 화면 보여 주기** — 이 PC에서 `docker compose up -d --build` → http://localhost:8080. 예시 계정 2~3개와 사진·영상·친구 관계를 넣는 시드 스크립트를 만들어 두고 계정 정보를 알려 줄 것
-3. (사용자 몫) Gemini 키 → `.env` 설정 후 본인 사진으로 실제 호출 1회
+3. ~~Gemini 실제 호출~~ ✅ 2026-12-03 확인(아래 3절)
 4. (사용자 몫) 구글·카카오 키 → `.env` 설정 후 실제 로그인 1회
 5. (선택) 남은 위험 중 손댈 수 있는 것: 친구 목록·피드·알림의 작은 아바타(아직 글자), 저장소 고아 파일 정리 작업, 백엔드 기반 이미지 축소(distroless)
 
