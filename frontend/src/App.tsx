@@ -9,6 +9,7 @@ import { FriendsPage } from "./pages/FriendsPage";
 import { Login } from "./pages/Login";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { Signup } from "./pages/Signup";
+import { SocialSignup } from "./pages/SocialSignup";
 import { UploadPage } from "./pages/UploadPage";
 
 /** 모든 화면은 로그인 필요(요구사항: 비로그인 접근 없음). 서버도 401로 막는다. */
@@ -43,6 +44,7 @@ export function App() {
           <Route element={<GuestOnly />}>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+            <Route path="/signup/social" element={<SocialSignup />} />
           </Route>
           <Route element={<RequireAuth />}>
             <Route element={<WithTabs />}>

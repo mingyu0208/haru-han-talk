@@ -25,6 +25,18 @@ function fakeFetch(...responses: (Response | (() => Response))[]) {
 const header = (c: Call, name: string) => new Headers(c.init.headers).get(name);
 
 describe("API 클라이언트", () => {
+  it("소셜 가입은 CSRF 헤더를 붙여 보내고 받은 토큰을 쓴다. 일반 요청엔 그 헤더가 없다", async () => {
+    const f = fakeFetch(json(200, { access_token: "S1", expires_in: 900 }), json(200, { handle: "me" }));
+    const c = createClient({ fetch: f.fn });
+    await c.socialSignup("me_me", "나");
+    expect(f.calls[0].url).toBe("/api/v1/auth/oauth/signup");
+    expect(header(f.calls[0], "X-Requested-With")).toBe("XMLHttpRequest");
+    expect(JSON.parse(String(f.calls[0].init.body))).toEqual({ handle: "me_me", display_name: "나" });
+    await c.get("/me");
+    expect(header(f.calls[1], "Authorization")).toBe("Bearer S1");
+    expect(header(f.calls[1], "X-Requested-With")).toBeNull();
+  });
+
   it("로그인하면 액세스 토큰을 메모리에만 두고 요청에 Bearer로 붙인다", async () => {
     const f = fakeFetch(json(200, { access_token: "A1", expires_in: 900 }), json(200, { handle: "me" }));
     const c = createClient({ fetch: f.fn });

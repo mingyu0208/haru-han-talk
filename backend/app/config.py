@@ -38,6 +38,24 @@ class Settings(BaseSettings):
     # 쉼표로 구분한 문자열. 목록은 cors_origin_list 로 사용한다.
     cors_origins: str = "http://localhost:8080"
 
+    # 소셜 로그인. 키가 없는 제공자는 버튼이 나오지 않고 시작 주소도 404.
+    # 브라우저가 보는 앱 주소. 제공자에 등록할 redirect URI:
+    #   {이 값}/api/v1/auth/oauth/<제공자>/callback
+    public_base_url: str = "http://localhost:8080"
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    kakao_rest_api_key: str | None = None
+    kakao_client_secret: SecretStr | None = None
+
+    @property
+    def oauth_providers(self) -> list[str]:
+        out = []
+        if self.google_client_id:
+            out.append("google")
+        if self.kakao_rest_api_key:
+            out.append("kakao")
+        return out
+
     @property
     def is_prod(self) -> bool:
         return self.app_env == "prod"
@@ -61,6 +79,16 @@ class Settings(BaseSettings):
 
         if self.ai_provider == "gemini" and not (self.gemini_api_key and self.gemini_model):
             raise ValueError("AI_PROVIDER=gemini 이면 GEMINI_API_KEY와 GEMINI_MODEL이 필요합니다.")
+
+        if bool(self.google_client_id) != bool(self.google_client_secret):
+            raise ValueError("GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET은 함께 설정해야 합니다.")
+        # 카카오는 Client Secret을 끌 수 있는데, 꺼 두면 REST API 키만으로 토큰을 받을 수 있다.
+        if self.kakao_rest_api_key and not self.kakao_client_secret:
+            raise ValueError(
+                "KAKAO_CLIENT_SECRET이 필요합니다(카카오 콘솔에서 Client Secret을 켜 주세요)."
+            )
+        if self.is_prod and self.oauth_providers and not self.public_base_url.startswith("https://"):
+            raise ValueError("운영 환경의 PUBLIC_BASE_URL은 https여야 합니다.")
 
         if self.is_prod:
             secrets = [

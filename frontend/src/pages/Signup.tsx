@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth";
+import { SocialButtons } from "../components/SocialButtons";
 import { errorText } from "../lib/hooks";
 
 const WEAK: Record<string, string> = {
@@ -66,6 +67,7 @@ export function Signup() {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" disabled={busy}>{busy ? "가입하는 중…" : "가입하기"}</button>
       </form>
+      <SocialButtons />
       <div className="foot">
         <Link to="/login" className="link">이미 계정이 있어요</Link>
       </div>

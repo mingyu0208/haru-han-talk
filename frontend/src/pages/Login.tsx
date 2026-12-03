@@ -1,15 +1,26 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../auth";
 import { Icon } from "../components/Icon";
+import { SocialButtons } from "../components/SocialButtons";
 import { errorText } from "../lib/hooks";
+
+const OAUTH_ERROR: Record<string, string> = {
+  cancelled: "로그인을 취소했어요.",
+  state: "로그인 시간이 지났거나 다른 창에서 시작했어요. 다시 시도해 주세요.",
+  busy: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
+  failed: "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+};
 
 export function Login() {
   const { login } = useAuth();
   const nav = useNavigate();
   const [handle, setHandle] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [sp] = useSearchParams();
+  // 서버가 정해진 코드만 넘긴다. 모르는 값이면 일반 문구(입력을 화면에 그대로 쓰지 않음)
+  const oauthError = sp.get("oauth_error");
+  const [error, setError] = useState(oauthError ? OAUTH_ERROR[oauthError] ?? OAUTH_ERROR.failed : "");
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -49,6 +60,7 @@ export function Login() {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" disabled={busy}>{busy ? "로그인하는 중…" : "로그인"}</button>
       </form>
+      <SocialButtons />
       <div className="foot">
         <Link to="/signup" className="link">처음이에요. 가입할게요</Link>
         <div className="note"><Icon name="lock" size={14} />비밀번호는 되돌릴 수 없는 방식으로 저장돼요</div>

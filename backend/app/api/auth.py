@@ -88,21 +88,31 @@ def _key_part(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()[:32]
 
 
-def _issue_tokens(request: Request, db: Session, user: User, family_id: uuid.UUID) -> JSONResponse:
+def store_refresh_token(db: Session, user: User, family_id: uuid.UUID) -> str:
+    """새 리프레시 토큰을 저장(해시만)하고 원문을 돌려준다. commit까지 한다."""
     raw = new_refresh_token()
-    now = _now()
     db.add(
         RefreshToken(
             user_id=user.id,
             token_hash=hash_refresh_token(raw),
             family_id=family_id,
-            expires_at=now + REFRESH_TTL,
+            expires_at=_now() + REFRESH_TTL,
         )
     )
     db.commit()
+    return raw
+
+
+def _issue_tokens(request: Request, db: Session, user: User, family_id: uuid.UUID) -> JSONResponse:
+    raw = store_refresh_token(db, user, family_id)
     secret = request.app.state.settings.jwt_secret.get_secret_value()
-    body = TokenOut(access_token=create_access_token(str(user.id), secret, now=now))
+    body = TokenOut(access_token=create_access_token(str(user.id), secret, now=_now()))
     response = JSONResponse(body.model_dump())
+    set_refresh_cookie(response, raw)
+    return response
+
+
+def set_refresh_cookie(response: Response, raw: str) -> None:
     response.set_cookie(
         COOKIE_NAME,
         raw,
@@ -112,7 +122,6 @@ def _issue_tokens(request: Request, db: Session, user: User, family_id: uuid.UUI
         secure=True,  # HTTPS로만 전송 (localhost는 브라우저가 예외 허용)
         samesite="strict",  # 다른 사이트에서 시작된 요청에는 쿠키를 싣지 않음 (CSRF 1차 방어)
     )
-    return response
 
 
 def _clear_cookie(response: Response) -> None:
