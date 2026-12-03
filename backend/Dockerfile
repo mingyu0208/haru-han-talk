@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
 FROM python:3.12.16-slim
 
+# 11단계: 기반 이미지의 데비안 보안 업데이트를 빌드 때 적용(Trivy 고위험 54건 대응)
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
@@ -17,7 +20,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
       export PIP_CERT=/run/secrets/extra_ca SSL_CERT_FILE=/run/secrets/extra_ca; \
     fi; \
     pip install --no-cache-dir uv==0.11.32 \
-    && uv sync --frozen --no-dev
+    && uv sync --frozen --no-dev \
+    && pip uninstall -y uv
+# ↑ 빌드 도구(uv)는 실행 이미지에 남기지 않는다(11단계 Trivy: uv 취약점 GHSA-hq85-5cpj-mr62)
 
 COPY app ./app
 COPY alembic ./alembic

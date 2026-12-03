@@ -63,7 +63,13 @@ export function CameraPage() {
       }
       if (cancelled) return s.getTracks().forEach((t) => t.stop());
       stream.current = s;
-      if (view.current) view.current.srcObject = s;
+      const v = view.current;
+      if (v) {
+        v.srcObject = s;
+        // 영상 크기를 알기 전(videoWidth 0)에 셔터를 켜면 눌러도 사진이 안 찍힌다 → 크기를 안 뒤에 준비 완료
+        if (!v.videoWidth) await new Promise((ok) => v.addEventListener("loadedmetadata", ok, { once: true }));
+        if (cancelled) return;
+      }
       setState("ready");
     }
     start();

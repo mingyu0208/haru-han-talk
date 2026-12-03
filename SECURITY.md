@@ -34,14 +34,14 @@
 | 1-16 | 의존 서비스 장애를 정상으로 오판 | 상태 확인 실패는 예외 종류와 관계없이 모두 "사용 불가"(fail closed) | `test_real_checks_fail_closed_without_leaking_errors`, Redis 중단 시 503 수동 확인 |
 | 1-17 | 클라이언트가 `X-Forwarded-For`를 위조해 IP 기반 제한 우회 | nginx가 클라이언트가 보낸 값을 버리고 자신이 본 주소로 덮어씀. 백엔드는 내부망의 nginx만 접근 가능 | 2단계에서 검증: `test_forged_x_forwarded_for_does_not_bypass_limit`(앱), `smoke-stage2.sh` "XFF를 위조해도 429"(nginx 경유 실제 경로) |
 | 1-18 | Redis·저장소 무단 접근 | Redis `requirepass`, 저장소 S3 인증 키 필수 | `smoke-stage1.sh` "비밀번호 없이 접근 불가", "잘못된 키로 접근 불가" |
-| 1-19 | 유지보수 중단된 구성요소의 패치되지 않는 취약점 | MinIO 커뮤니티판이 2026년 유지보수 중단·보관 처리 → **SeaweedFS로 교체**. 모든 이미지를 정확한 버전으로 고정 | 의존성 점검은 11단계 |
+| 1-19 | 유지보수 중단된 구성요소의 패치되지 않는 취약점 | MinIO 커뮤니티판이 2026년 유지보수 중단·보관 처리 → **SeaweedFS로 교체**. 모든 이미지를 정확한 버전으로 고정 | 11단계 점검(11-1~11-4) |
 
 ### 1단계에서 남은 위험
 
 | 위험 | 이유 | 대응 계획 |
 |---|---|---|
 | 개발 환경은 HTTP(평문) | 로컬 전용(`127.0.0.1`) | 배포 시 TLS 종료 + HSTS 추가 |
-| 컨테이너 이미지 취약점 점검 안 함 | 도구 미도입 | 11단계에서 이미지 스캔(예: Trivy) |
+| ~~컨테이너 이미지 취약점 점검 안 함~~ | — | **11단계에서 해결**: Trivy 스캔 + 기반 이미지 갱신(11-3) |
 | DB·Redis 내부 통신 평문 | 같은 호스트 내부 네트워크 | 여러 서버로 나눠 배포할 때 TLS 적용 |
 | 저장소 계정 권한이 넓음(Admin 포함) | 버킷 생성을 앱이 함 | 4단계에서 버킷 생성 후 Read/Write/List만 남기는 방안 검토 |
 
@@ -109,7 +109,7 @@
 | 위험 | 이유 | 대응 계획 |
 |---|---|---|
 | 서명 URL은 발급 후 5분간 누구나 사용 가능 | 서명 URL의 성질. 숨김·삭제 직후에도 이미 발급된 URL은 최대 5분 유효 | 짧은 만료로 감수. 6단계 삭제 시 저장소 파일 즉시 삭제로 줄임 |
-| 이미지 디코더(libheif, libjpeg 등) 취약점 | 신뢰할 수 없는 파일을 서버가 디코딩함 | 11단계 의존성 점검(pip-audit)·이미지 갱신. 컨테이너는 root가 아닌 사용자로 실행(1-4) |
+| 이미지 디코더(libheif, libjpeg 등) 취약점 | 신뢰할 수 없는 파일을 서버가 디코딩함 | 11단계 pip-audit 0건(단, Pillow 같은 패키지 단위 점검이라 휠 안에 든 C 라이브러리 CVE가 모두 연결되지는 않음). 컨테이너는 root가 아닌 사용자로 실행(1-4). 의존성 갱신 시 다시 점검 |
 | 디코딩·재인코딩이 요청 처리 중 CPU를 씀 | 별도 작업 큐 없음 | 픽셀·크기·횟수 제한으로 상한을 둠. 사용자가 늘면 작업 큐로 분리 |
 | EXIF 시각에는 시간대가 없음 | 카메라 설정 시간을 그대로 사용 | 사용자가 6단계 확정 화면에서 날짜를 고칠 수 있게 함 |
 | 저장소 계정 권한에 Admin 포함 | 앱이 첫 업로드 때 버킷을 만듦 | 1단계 남은 위험과 같음. 배포 시 버킷을 미리 만들고 권한 축소 |
@@ -160,7 +160,7 @@
 | 위험 | 이유 | 대응 계획 |
 |---|---|---|
 | 친구 공개 사진은 아직 친구에게도 안 보임 | 팔로우가 7단계 | 7단계에서 `authz.py`에 친구·차단 규칙 추가 + 권한 매트릭스 전수 테스트 |
-| 저장소 파일 삭제 실패 시 파일이 남을 수 있음 | DB 삭제 후 저장소 삭제(로그만 남김) | 주기적 정리 작업(DB에 없는 키 삭제)은 11단계에서 검토 |
+| 저장소 파일 삭제 실패 시 파일이 남을 수 있음 | DB 삭제 후 저장소 삭제(로그만 남김) | 11단계 검토 결과 **미구현으로 남김**: 실패는 로그로 남고, 키가 무작위라 남은 파일을 추측해 받을 수 없음. 배포 단계에서 주기적 정리 작업(DB에 없는 키 삭제) 추가 |
 
 ## 7단계: 팔로우·차단 + 권한 매트릭스
 
@@ -265,6 +265,61 @@
 | 실제 구글·카카오 왕복은 미확인 | 키가 아직 없음 | 키를 받으면 직접 로그인 1회 확인 |
 | 카카오는 PKCE를 쓰지 않음 | 지원 여부를 확인하지 못함 | state + Client Secret으로 방어. 지원이 확인되면 추가 |
 | 애플 로그인 없음 | 유료 개발자 등록 + https 도메인 필요 | 배포 단계에서 검토 |
+
+## 프로필·비공개 계정 (10-d, 2026-12-03)
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| P-1 | 비공개 계정의 전체 공개 사진이 모르는 사람·피드에 노출 | 권한 판단은 계속 `authz.py` 한 곳: 주인이 비공개면 '전체 공개'도 친구에게만(`owner_is_private`) | `test_private_account_matrix`(관계 7종 × 공개범위 4종), `test_private_account_hidden_from_public_feed_but_not_friends`, `test_profile_shows_header_but_not_posts_for_private` |
+| P-2 | 비공개 계정 사진에 모르는 사람이 좋아요·댓글 | 볼 수 없는 사진이므로 404(존재 숨김) | `test_stranger_cannot_like_or_comment_private_accounts_public_photo` |
+| P-3 | 게시물 수로 비공개 사진 개수 추정 | 보는 사람이 볼 수 있는 것만 셈 | `test_profile_post_count_follows_visibility` |
+| P-4 | 남의 프로필·아이디 변경, 엉뚱한 값 저장 | `PATCH /users/me`는 본인만, 아이디는 바꿀 수 없음, 보낸 필드만 바꿈, `is_private`는 엄격한 bool | `test_cannot_change_handle_or_others_profile`, `test_patch_me_only_changes_sent_fields`, `test_patch_me_rejects_bad_values` |
+| P-5 | 프로필 사진으로 위치정보 노출·악성 파일 업로드 | 사진과 같은 처리(매직바이트·재인코딩·메타데이터 제거), 교체·삭제 시 예전 파일 삭제, 시간당 20회 | `test_avatar_is_reencoded_without_metadata`, `test_avatar_rejects_non_images`, `test_avatar_upload_replace_delete`, `test_avatar_rate_limited`, `test_avatar_requires_login` |
+
+테스트가 결함을 잡는지 확인(2026-12-03): 비공개 규칙 제거·서브쿼리 별칭 제거·`can_view_posts` 항상 참·예전 사진 안 지움·StrictBool 제거 → 각각 실패.
+
+## 영상 기록 (10-f, 2026-12-03)
+
+| # | 위협 | 대응 | 확인 방법 |
+|---|---|---|---|
+| V-1 | 영상 속 위치(GPS)·기기 정보 노출 | 받은 파일을 저장하지 않고 항상 MP4(H.264/AAC)로 새로 인코딩, 메타데이터 제거(`-map_metadata -1`). 첫 화면(포스터)은 사진과 같은 처리 | `test_source_clip_really_has_metadata`(시험 파일에 메타데이터가 있음을 먼저 확인), `test_phone_video_becomes_clean_upright_mp4` |
+| V-2 | 영상 아닌 파일·디코더 공격 | 매직바이트로 MP4/MOV·WebM만, ffmpeg에 입력 형식(`-f`)과 `-protocol_whitelist file` 지정(파일 안 외부 URL 참조 차단). ffmpeg는 별도 프로세스(셸 없음)로 150초 제한, 리눅스에서는 CPU 180초·메모리 2GB 제한 | `test_non_videos_rejected`, `test_ffmpeg_timeout_is_rejected`, `test_chrome_webm_accepted` |
+| V-3 | 큰 파일·긴 영상으로 자원 고갈 | 100MB(nginx 105MB는 이 경로만), 60초. 길이는 파일에 적힌 값을 믿지 않고 60.5초까지만 변환한 결과로 판정. 시간당 10개 | `test_size_limit`, `test_too_long_rejected_and_nothing_stored`, `test_video_rate_limit` |
+| V-4 | 실패 시 고아 파일, 삭제 후 파일 잔존 | 저장 실패 시 이미 올린 조각 삭제, 기록 삭제 시 영상 파일도 삭제 | `test_storage_failure_leaves_no_orphans`, `test_delete_removes_video_file` |
+| V-5 | 영상만 권한 규칙을 우회 | 영상도 사진과 같은 `photos` 행·같은 권한 함수 | `test_video_follows_visibility`, `test_video_in_feed_group`, `test_video_requires_login` |
+
+### 영상에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| ffmpeg 자체 취약점은 자동 점검 도구가 못 봄 | `imageio-ffmpeg` 안의 정적 빌드(11단계 기준 n9.0.2)라 Trivy·pip-audit이 ffmpeg CVE를 연결하지 못함 | 별도 프로세스·자원 제한·형식 제한으로 피해 축소. 패키지 갱신 때 ffmpeg 버전 확인 |
+| Windows에서는 CPU·메모리 제한(rlimit)이 없음 | rlimit은 리눅스 전용 | 실제 실행은 리눅스 컨테이너. Windows 직접 실행은 개발용 |
+| 변환이 요청 처리 중 CPU를 오래 씀 | 작업 큐 없음 | 시간당 10개·60초 제한. 사용자가 늘면 작업 큐로 분리 |
+
+## 11단계: 보안 점검 (2026-12-03)
+
+도구 원본 출력과 다시 실행하는 법: [`docs/security-reports/`](docs/security-reports/README.md)
+
+| # | 점검 | 결과 | 조치 |
+|---|---|---|---|
+| 11-1 | 백엔드 의존성(pip-audit 2.10.1, 운영 의존성 136개) | 0건 | — |
+| 11-2 | 프론트 의존성(npm audit) | 0건 | — |
+| 11-3 | 컨테이너 이미지(Trivy 0.77.0, HIGH·CRITICAL) | 조치 전 web 80·backend 55·db 39·redis 7·storage 7 | nginx 1.27.5→1.30.8, 빌드 때 OS 보안 업데이트(`apt-get upgrade`·`apk upgrade`), 빌드 도구 uv 제거, 외부 이미지는 `infra/patched`로 업데이트만 덧입힘 → **web 0·redis 0·storage 0·backend 53·db 25** |
+| 11-4 | 정적 분석(bandit 1.9.4, 3,125줄) | High 0·Medium 0·Low 2 | Low 2는 ffmpeg `subprocess`(셸 없음·고정 인자, V-2). 수용 |
+| 11-5 | OWASP ZAP baseline(로그인 전 화면, passive) | 실패 0·경고 4·통과 64 | COEP·CORP 헤더 추가 → 실패 0·경고 3·통과 65. 남은 경고 3건은 정보성·의도한 캐시 정책 |
+| 11-6 | 회귀 확인 | 백엔드 pytest 414 passed, 프론트 단위 16, E2E 13/13, smoke 1~4·6~10 전부 통과 | — |
+
+점검 중 카메라 E2E가 가끔 실패하는 것을 추적해, 카메라가 영상 크기를 알기 전에 셔터가 켜져 사진이 조용히 버려지던 버그를 고쳤다(보안 문제는 아님). 수정 후 같은 테스트 9회 반복 통과.
+
+### 11단계에서 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 백엔드 이미지 HIGH 53건 | 전부 데비안 13이 아직 수정판을 내지 않음(`affected` 46, `fix_deferred` 7). 대부분 앱이 쓰지 않는 OS 도구(util-linux, ncurses, login). openssl은 파이썬이 씀 | 수정판이 나오면 다시 빌드(`apt-get upgrade`가 자동 반영). 더 줄이려면 distroless 등 작은 기반 이미지로 전환 검토 |
+| db 이미지 HIGH 25건(CRITICAL 1) | postgres 공식 이미지의 `gosu`(시작 때 권한을 낮추는 Go 프로그램)에 든 Go 표준 라이브러리. apk로 못 고침 | 시작 순간에만 실행, DB는 외부 포트 없음. 공식 이미지가 gosu를 갱신하면 태그 올림 |
+| 로그인 후 API에 대한 능동 스캔(ZAP active scan) 안 함 | 공격 요청을 보내는 스캔은 인증 설정·시간이 필요 | 권한·입력 검증은 테스트 414개와 smoke로 확인. 배포 전 별도 스테이징에서 수행 검토 |
+| 점검은 2026-12-03 취약점 DB 기준 | 새 취약점은 계속 나옴 | 보고서의 명령으로 주기적 재실행. CI 자동화는 배포 단계에서 |
+| 개발 환경은 HTTP, HSTS 없음 | 로컬 전용 | 배포 시 TLS 종료 + HSTS(1단계 남은 위험과 같음) |
 
 ## AI 공급자
 

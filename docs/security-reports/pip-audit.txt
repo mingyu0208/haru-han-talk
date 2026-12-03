@@ -1,0 +1,2 @@
+# uvx pip-audit -r <uv export --frozen --no-dev> --no-deps --disable-pip  (2026-12-03)
+No known vulnerabilities found
