@@ -76,7 +76,7 @@ def _read_limited(f: UploadFile) -> bytes:
     return data
 
 
-def _process_all(files: list[UploadFile]) -> list[Processed]:
+def process_uploads(files: list[UploadFile]) -> list[Processed]:
     """전부 검증한 뒤에야 저장한다(하나라도 거부되면 아무것도 저장하지 않음)."""
     out = []
     for f in files:
@@ -102,7 +102,7 @@ def upload_photos(
     if len(files) > MAX_FILES:
         raise AppError(400, "TOO_MANY_FILES", f"한 번에 {MAX_FILES}장까지 올릴 수 있습니다.")
     enforce_rate_limit(request, [(f"upload:{user.id}", UPLOADS_PER_HOUR, 3600)], cost=len(files))
-    processed = _process_all(files)
+    processed = process_uploads(files)
 
     storage = request.app.state.storage
     provider = request.app.state.ai_provider

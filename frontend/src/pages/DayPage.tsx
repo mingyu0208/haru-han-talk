@@ -48,9 +48,9 @@ export function DayPage() {
           {canAdd && photos.length > 0 && (
             <Link className="icon-btn" to={addTo} aria-label="이날 사진 더 올리기"><Icon name="plus" size={24} /></Link>
           )}
-          {/* 이 기록 주인의 프로필(달력)로 */}
-          <Link className="icon-btn" to={mine ? "/" : `/u/${enc(handle)}`} aria-label={`${ownerName}님 프로필`} data-testid="owner-profile">
-            <Avatar name={ownerName} size="sm" />
+          {/* 이 기록 주인의 프로필로 */}
+          <Link className="icon-btn" to={mine ? "/me" : `/u/${enc(handle)}`} aria-label={`${ownerName}님 프로필`} data-testid="owner-profile">
+            <Avatar name={ownerName} url={mine ? me.avatar_url : profile.data?.avatar_url} size="sm" />
           </Link>
         </>
       }>

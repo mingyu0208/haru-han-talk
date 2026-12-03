@@ -60,16 +60,22 @@
 | 메서드 | 경로 | 설명 | 권한 |
 |---|---|---|---|
 | GET | `/me` | 내 정보 | 🔒 |
-| PATCH | `/me` | 표시 이름 변경 | 🔒 |
+| PATCH | `/me` | 보낸 값만 변경: `display_name`(1~20자), `bio`(150자·5줄, 제어문자 금지), `is_private`(true/false만) | 🔒 |
+| PUT | `/me/avatar` | 프로필 사진(multipart `file`). 사진 업로드와 같은 검사·재인코딩(메타데이터 제거), 작은 크기만 저장, 예전 파일 즉시 삭제 | 🔒 📏 시간당 20회 |
+| DELETE | `/me/avatar` | 프로필 사진 지우기(파일 즉시 삭제) | 🔒 |
 | GET | `/users/{handle}` | 프로필 + 내 관계 상태 | 🔒 차단 관계면 404 |
 | GET | `/users/search?handle=xxx` | 아이디 **정확히 일치** 검색 | 🔒 📏 분당 30회 |
 
 ```jsonc
 // GET /users/minji
-{ "handle": "minji", "display_name": "민지",
+{ "handle": "minji", "display_name": "민지", "bio": "하루 한 끼", "is_private": false,
+  "avatar_url": "서명 URL 또는 null",
+  "can_view_posts": true,          // 본인, 공개 계정, 또는 비공개 계정의 수락된 팔로워
   "relation": { "i_follow": "accepted|pending|none", "follows_me": "accepted|pending|none" },
-  "counts": { "followers": 12, "following": 8 } }
+  "counts": { "posts": 4, "followers": 12, "following": 8 } }  // posts = 보는 사람이 볼 수 있는 기록 수
 ```
+
+**비공개 계정**(`is_private: true`): 수락된 팔로워가 아니면 전체 공개 사진도 보이지 않는다(사진·달력·날짜·목록·피드·좋아요·댓글 모두). 판단은 `app/authz.py` 한 곳, 검증은 `tests/test_profile_api.py`의 관계 7종 × 공개범위 4종 매트릭스.
 
 ## 3. 카테고리 (모두 본인 것만)
 

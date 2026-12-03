@@ -10,11 +10,28 @@ cd "$(dirname "$0")/.."
 PW_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble   # frontend/package.json 의 @playwright/test 와 같은 버전
 
 docker compose up -d --build --wait >/dev/null
-# 이전 실행의 rate limit 기록 삭제(E2E는 가입을 5번 한다: 같은 IP 시간당 5회 한도)
-docker compose exec -T redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning --scan --pattern "rl:*" | xargs -r redis-cli -a "$REDIS_PASSWORD" --no-auth-warning del' >/dev/null
+# 같은 IP의 가입은 시간당 5회로 막혀 있다(보안 설정 그대로 둠). 테스트 파일마다 앞에서
+# rate limit 기록을 지워, 파일 하나가 5회를 넘지 않는 한 전체 실행에서 한도에 걸리지 않게 한다.
+clear_rl() {
+  docker compose exec -T redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning --scan --pattern "rl:*" | xargs -r redis-cli -a "$REDIS_PASSWORD" --no-auth-warning del' >/dev/null
+}
 
 NGINX=$(docker compose ps -q nginx)
 SRC=$(pwd)/frontend; command -v cygpath >/dev/null && SRC=$(cygpath -m "$SRC")
-MSYS_NO_PATHCONV=1 docker run --rm --network "container:$NGINX" --ipc=host \
-  -v "$SRC:/work" -v haru-e2e-node-modules:/work/node_modules -w /work \
-  "$PW_IMAGE" sh -c 'npm ci --no-audit --no-fund --loglevel=error && npx playwright test "$@"' sh "$@"
+pw() {
+  MSYS_NO_PATHCONV=1 docker run --rm --network "container:$NGINX" --ipc=host     -v "$SRC:/work" -v haru-e2e-node-modules:/work/node_modules -w /work     "$PW_IMAGE" sh -c 'npm ci --no-audit --no-fund --loglevel=error && npx playwright test "$@"' sh "$@"
+}
+
+if [ $# -gt 0 ]; then
+  clear_rl
+  pw "$@"
+  exit
+fi
+
+failed=0
+for spec in frontend/e2e/*.spec.ts; do
+  clear_rl
+  echo "== ${spec#frontend/}"
+  pw "${spec#frontend/}" || failed=1
+done
+exit $failed

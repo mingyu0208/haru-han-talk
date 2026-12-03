@@ -4,13 +4,15 @@ import base64
 import unicodedata
 import uuid
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import enforce_rate_limit, get_current_user, get_db
+from app.api.photos import process_uploads
 from app.authz import blocked_between
 from app.core.errors import AppError
 from app.models import Block, Friendship, Notification, Photo, User
@@ -25,17 +27,45 @@ class MeOut(BaseModel):
     id: uuid.UUID
     handle: str
     display_name: str
+    bio: str
+    is_private: bool
+    avatar_url: str | None
 
 
 class MeIn(BaseModel):
-    display_name: str
+    """보낸 값만 바꾼다."""
+
+    display_name: str | None = None
+    bio: str | None = Field(default=None, max_length=300)  # 최종 길이(150)는 정리 후 검사
+    is_private: StrictBool | None = None  # "yes" 같은 값을 참으로 바꿔 받지 않음
 
     @field_validator("display_name")
     @classmethod
-    def _clean(cls, v: str) -> str:
+    def _clean(cls, v: str | None) -> str | None:
+        if v is None:
+            raise ValueError("이름은 비울 수 없음")
         v = unicodedata.normalize("NFC", v).strip()
         if not 1 <= len(v) <= 20 or any(unicodedata.category(c).startswith("C") for c in v):
             raise ValueError("1~20자, 제어문자 금지")
+        return v
+
+    @field_validator("bio")
+    @classmethod
+    def _bio(cls, v: str | None) -> str | None:
+        if v is None:
+            raise ValueError("소개는 빈 문자열로 지운다")
+        v = unicodedata.normalize("NFC", v).strip().replace("\r\n", "\n")
+        # 줄바꿈만 허용(최대 4줄), 그 밖의 제어문자·보이지 않는 서식 문자 금지
+        bad = any(c != "\n" and unicodedata.category(c).startswith("C") for c in v)
+        if len(v) > 150 or bad or v.count("\n") > 4:
+            raise ValueError("150자, 4줄까지, 제어문자 금지")
+        return v
+
+    @field_validator("is_private")
+    @classmethod
+    def _priv(cls, v: bool | None) -> bool:
+        if v is None:
+            raise ValueError("true/false")
         return v
 
 
@@ -59,21 +89,77 @@ class RequestList(BaseModel):
     requests: list[RequestOut]
 
 
-def _me_out(u: User) -> MeOut:
-    return MeOut(id=u.id, handle=u.handle, display_name=u.display_name)
+def _me_out(request: Request, u: User) -> MeOut:
+    return MeOut(
+        id=u.id,
+        handle=u.handle,
+        display_name=u.display_name,
+        bio=u.bio,
+        is_private=u.is_private,
+        avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
+    )
 
 
 @router.get("", response_model=MeOut)
-def get_me(me: User = Depends(get_current_user)):
-    return _me_out(me)
+def get_me(request: Request, me: User = Depends(get_current_user)):
+    return _me_out(request, me)
 
 
 @router.patch("", response_model=MeOut)
-def update_me(body: MeIn, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    me.display_name = body.display_name
+def update_me(
+    body: MeIn,
+    request: Request,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(me, k, v)
     db.add(me)
     db.commit()
-    return _me_out(me)
+    return _me_out(request, me)
+
+
+AVATAR_PER_HOUR = 20
+
+
+@router.put("/avatar", response_model=MeOut)
+def set_avatar(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """프로필 사진. 사진 업로드와 같은 검사·재인코딩(메타데이터·GPS 제거)을 거친다.
+
+    작은 쪽(썸네일)만 저장한다.
+    """
+    enforce_rate_limit(request, [(f"avatar:{me.id}", AVATAR_PER_HOUR, 3600)])
+    processed = process_uploads([file])[0]
+    storage = request.app.state.storage
+    key = uuid.uuid4().hex
+    storage.put(key, processed.thumb, "image/jpeg")
+    old = me.avatar_key
+    me.avatar_key = key
+    try:
+        db.commit()
+    except Exception:
+        storage.delete(key)
+        raise
+    if old:
+        storage.delete(old)  # 예전 사진 파일은 바로 지운다
+    return _me_out(request, me)
+
+
+@router.delete("/avatar", response_model=MeOut)
+def remove_avatar(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    old = me.avatar_key
+    me.avatar_key = None
+    db.commit()
+    if old:
+        request.app.state.storage.delete(old)
+    return _me_out(request, me)
 
 
 @router.get("/follow-requests", response_model=RequestList)

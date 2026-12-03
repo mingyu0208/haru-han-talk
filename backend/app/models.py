@@ -20,6 +20,9 @@ class User(Base):
     handle: Mapped[str] = mapped_column(String(20), unique=True)
     display_name: Mapped[str] = mapped_column(String(20))
     password_hash: Mapped[str | None] = mapped_column(Text)  # 소셜 로그인 전용 계정은 None
+    bio: Mapped[str] = mapped_column(Text, default="", server_default="")
+    is_private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    avatar_key: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

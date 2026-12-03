@@ -47,7 +47,7 @@ def test_follow_request_accept_flow(auth_client):
     assert handles(auth_client, b, "/me/followers") == ["user_aaaa"]
     assert relation(auth_client, b, "user_aaaa") == {"i_follow": "none", "follows_me": "accepted"}
     counts = auth_client.get(f"{API}/users/user_bbbb", headers=a).json()["counts"]
-    assert counts == {"followers": 1, "following": 0}
+    assert counts == {"posts": 0, "followers": 1, "following": 0}
 
 
 def test_follow_is_idempotent(auth_client, db):
