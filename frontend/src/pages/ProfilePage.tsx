@@ -183,6 +183,7 @@ function PhotoGrid({ handle, mine }: { handle: string; mine: boolean }) {
         {photos.map((p) => (
           <button key={p.id} onClick={() => nav(`/u/${enc(handle)}/day/${p.taken_date}`)} aria-label={`${shortDay(p.taken_date)} ${p.label ?? ""}`.trim()}>
             <img src={p.thumb_url} alt="" loading="lazy" />
+            {p.media_type === "video" && <span className="play-badge" aria-label="영상"><Icon name="play" size={14} /></span>}
           </button>
         ))}
       </div>

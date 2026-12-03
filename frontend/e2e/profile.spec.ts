@@ -8,6 +8,7 @@ test("프로필: 꾸미기(사진·소개) → 내 기록 격자 → 비공개�
 
   // 기록 하나 올리기(전체 공개)
   await a.page.getByRole("link", { name: "사진 올리기" }).click();
+  await a.page.getByRole("link", { name: "앨범에서 고르기" }).click(); // 휴대폰은 + 가 카메라 → 앨범으로
   await a.page.getByTestId("file-input").setInputFiles(PHOTO);
   await a.page.getByRole("button", { name: "올리기" }).click();
   await a.page.getByLabel("이름").fill("떡볶이");

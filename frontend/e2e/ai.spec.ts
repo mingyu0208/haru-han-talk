@@ -45,6 +45,8 @@ test("AI 추천 → '맞아요'를 누르면 추천 이름·카테고리로 기�
   });
 
   await page.getByRole("link", { name: "사진 올리기" }).click();
+
+  await page.getByRole("link", { name: "앨범에서 고르기" }).click(); // 휴대폰은 + 가 카메라 → 앨범으로
   await page.getByTestId("file-input").setInputFiles(PHOTO);
   await page.getByRole("button", { name: "올리기" }).click();
   await expect(page.getByText("AI가 사진을 보고 있어요…")).toBeVisible();

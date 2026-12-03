@@ -71,7 +71,13 @@ export function DayPage() {
       {photo && (
         <>
           <div className={photos.length > 1 ? "hero-strip multi" : "hero-strip"} onScroll={onScroll}>
-            {photos.map((p, i) => (
+            {photos.map((p, i) => p.media_type === "video" && p.video_url ? (
+              // 영상: 재생 조작이 버튼 안에 있으면 안 되므로 div. 소리는 사용자가 켠다
+              <div key={p.id} className="hero-item" aria-current={i === idx} onClick={() => setSel(i)}>
+                <video className="hero-photo" src={p.video_url} poster={p.image_url} controls playsInline preload="metadata"
+                  aria-label={`${i + 1}번째 영상 ${p.label ?? ""}`.trim()} data-testid="day-video" />
+              </div>
+            ) : (
               <button key={p.id} onClick={() => setSel(i)} aria-label={`${i + 1}번째 사진`} aria-current={i === idx}>
                 <img className="hero-photo" src={p.image_url} alt={p.label ?? "사진"} />
               </button>

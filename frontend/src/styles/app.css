@@ -131,8 +131,9 @@ img { display: block; }
 
 /* ---------- 사진 크게 ---------- */
 .hero-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
-.hero-strip > button { scroll-snap-align: center; flex: none; width: 100%; border: 0; padding: 0; background: none; }
-.hero-strip.multi > button { width: 86%; }
+.hero-strip > button, .hero-strip > .hero-item { scroll-snap-align: center; flex: none; width: 100%; border: 0; padding: 0; background: none; }
+.hero-strip.multi > button, .hero-strip.multi > .hero-item { width: 86%; }
+video.hero-photo { display: block; object-fit: contain; background: var(--ink); }
 .hero-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 24px; background: #edf6f4; }
 .dots-nav { display: flex; gap: 6px; justify-content: center; margin-top: 10px; }
 .dots-nav i { width: 6px; height: 6px; border-radius: 3px; background: var(--hair); transition: width 0.2s; }
@@ -309,3 +310,43 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .dots span.on { width: 16px; border-radius: 3px; background: var(--cider); }
 @media (prefers-reduced-motion: reduce) { .dots span { transition: none; } }
 .me-btn { margin: -8px -8px -8px 8px; }
+
+/* 영상 표시: 격자·피드·올리기 미리보기 위의 재생 표시(테두리 없는 반투명 유리 원) */
+.grid3 button, .slides > a { position: relative; }
+.play-badge { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(14, 42, 48, 0.38); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); pointer-events: none; }
+.play-badge svg { fill: currentColor; }
+.play-badge.big { top: 50%; left: 50%; right: auto; width: 56px; height: 56px; transform: translate(-50%, -50%); }
+.vid-prev { position: relative; display: block; }
+.vid-prev video { width: 100%; aspect-ratio: 1; border-radius: var(--tile); object-fit: cover; background: var(--ink); display: block; }
+.vid-prev svg { position: absolute; top: 8px; right: 8px; color: #fff; fill: currentColor; }
+
+/* 앱 카메라(인스타처럼): 화면 전체, 아래에 셔터 */
+.camera { position: fixed; inset: 0; z-index: 20; background: #000; color: #fff; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; touch-action: none; }
+.camera .live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.camera .live.mirror { transform: scaleX(-1); }
+.cam-top { position: relative; display: flex; align-items: center; justify-content: space-between; padding: max(16px, env(safe-area-inset-top)) 16px 0; }
+.cam-btn { width: 44px; height: 44px; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: rgba(0, 0, 0, 0.28); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.cam-btn:disabled { opacity: 0.4; }
+.rec-time { padding: 6px 12px; border-radius: 999px; background: var(--heart); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cam-bottom { position: absolute; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 20px; }
+.cam-side { display: flex; align-items: center; gap: 10px; }
+.cam-side.right { justify-content: flex-end; }
+.shots { position: relative; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; background: #222; flex: none; }
+.shots img, .shots video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shots b { position: absolute; right: 3px; bottom: 3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--cider); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.cam-next { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--pop); color: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(25, 195, 160, 0.45); }
+/* 셔터: 바깥 고리 + 안쪽 원. 녹화 중엔 안쪽이 빨간 둥근 네모로, 고리에 진행 표시 */
+.shutter { --p: 0; position: relative; width: 78px; height: 78px; border: 0; padding: 0; border-radius: 50%; background: none; display: flex; align-items: center; justify-content: center; touch-action: none; transition: transform 0.2s; }
+/* 고리만 보이게(가운데는 뚫음): 흰 고리 위에 녹화 진행이 빨갛게 찬다 */
+.shutter::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--heart) calc(var(--p) * 360deg), rgba(255, 255, 255, 0.85) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px)); }
+.shutter i { width: 62px; height: 62px; border-radius: 50%; background: #fff; transition: all 0.2s; }
+.shutter.rec { transform: scale(1.15); }
+.shutter.rec i { width: 30px; height: 30px; border-radius: 8px; background: var(--heart); }
+.shutter:disabled { opacity: 0.5; }
+.shutter:focus-visible { outline: 3px solid var(--cider); outline-offset: 4px; }
+.cam-hint { position: absolute; left: 0; right: 0; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 96px); text-align: center; font-size: 13px; font-weight: 600; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); margin: 0; }
+.cam-fail { position: relative; margin: auto 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cam-fail p { margin: 0; font-weight: 700; }
+.cam-fail .sub { font-weight: 400; color: rgba(255, 255, 255, 0.7); font-size: 14px; margin-bottom: 14px; }
+.cam-fail .btn { text-decoration: none; display: flex; align-items: center; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .shutter, .shutter i { transition: none; } }

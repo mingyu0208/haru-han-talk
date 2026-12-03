@@ -50,8 +50,11 @@ class DayPhoto(BaseModel):
     # 숨김 버튼으로 '나만 보기'가 된 상태. 나만 보기 사진은 주인에게만 나오므로 남에게는 늘 False
     hidden: bool
     categories: list[CategoryRef]
-    image_url: str
+    image_url: str  # 영상이면 첫 화면(포스터)
     thumb_url: str
+    media_type: str
+    video_url: str | None
+    duration_ms: int | None
     like_count: int
     comment_count: int
     liked_by_me: bool
@@ -285,6 +288,7 @@ class ListPhoto(BaseModel):
     taken_date: date
     label: str | None
     thumb_url: str
+    media_type: str
 
 
 class PhotoPage(BaseModel):
@@ -316,6 +320,7 @@ def photo_list(
                 taken_date=p.taken_date,
                 label=p.label,
                 thumb_url=storage.presign(p.thumb_key),
+                media_type=p.media_type,
             )
             for p in page
         ],
@@ -417,6 +422,9 @@ def day_detail(
                 categories=cats[p.id],
                 image_url=storage.presign(p.storage_key),
                 thumb_url=storage.presign(p.thumb_key),
+                media_type=p.media_type,
+                video_url=storage.presign(p.video_key) if p.video_key else None,
+                duration_ms=p.duration_ms,
                 like_count=likes.get(p.id, 0),
                 comment_count=comments.get(p.id, 0),
                 liked_by_me=p.id in mine,

@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 export function TabBar() {
   const loc = useLocation();
   const [unread, setUnread] = useState(0);
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
   useEffect(() => {
     // 실시간 푸시는 2단계. MVP는 화면을 옮길 때마다 안 읽은 개수를 다시 받는다.
@@ -18,7 +19,8 @@ export function TabBar() {
     <nav className="dock" aria-label="메뉴">
       <NavLink to="/" end className={cls}><Icon name="calendar" />달력</NavLink>
       <NavLink to="/feed" className={cls}><Icon name="globe" />피드</NavLink>
-      <NavLink to="/upload" className="shoot" aria-label="사진 올리기"><Icon name="plus" size={26} /></NavLink>
+      {/* 휴대폰(터치 화면)은 앱 카메라로, 컴퓨터는 바로 앨범 올리기로 */}
+      <NavLink to={touch ? "/camera" : "/upload"} className="shoot" aria-label="사진 올리기"><Icon name="plus" size={26} /></NavLink>
       <NavLink to="/friends" className={cls}><Icon name="users" />친구</NavLink>
       <NavLink to="/notifications" className={cls}>
         <Icon name="bell" />알림

@@ -6,15 +6,18 @@ import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { ErrorBox } from "../components/ui";
 import { formatDay, kstToday } from "../lib/date";
+import { isVideo, MAX_ITEMS, MAX_VIDEO_BYTES, takeCaptures, VIDEO_TYPES } from "../lib/captures";
 import { errorText, useLoad } from "../lib/hooks";
 
-const MAX_FILES = 5;
+const MAX_FILES = MAX_ITEMS;
 const MAX_BYTES = 10 * 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 const POLL_MS = 1500;
 const POLL_TRIES = 20;
 
 type Draft = {
   id: string;
+  video: boolean;
   thumb: string;
   aiStatus: AiStatus;
   ai: Photo["ai"];
@@ -37,8 +40,9 @@ export function UploadPage() {
   const rawDate = sp.get("date") ?? "";
   const presetDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= kstToday() ? rawDate : null;
   const fileInput = useRef<HTMLInputElement>(null);
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  // 카메라에서 찍어 넘어왔으면 그 파일들로 시작한다
+  const [files, setFiles] = useState<File[]>(() => takeCaptures());
+  const [previews, setPreviews] = useState<string[]>(() => files.map((f) => URL.createObjectURL(f)));
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [cur, setCur] = useState(0);
   const [error, setError] = useState("");
@@ -55,7 +59,8 @@ export function UploadPage() {
     e.target.value = "";
     // 화면 검사는 편의용이다. 실제 검증(형식·크기·픽셀 수)은 서버가 한다.
     if (chosen.length > MAX_FILES) return setError(`한 번에 ${MAX_FILES}장까지 올릴 수 있어요.`);
-    if (chosen.some((f) => f.size > MAX_BYTES)) return setError("사진은 한 장에 10MB까지 올릴 수 있어요.");
+    if (chosen.some((f) => !isVideo(f) && f.size > MAX_BYTES)) return setError("사진은 한 장에 10MB까지 올릴 수 있어요.");
+    if (chosen.some((f) => isVideo(f) && f.size > MAX_VIDEO_BYTES)) return setError("영상은 100MB까지 올릴 수 있어요.");
     previews.forEach((u) => URL.revokeObjectURL(u));
     setFiles(chosen);
     setPreviews(chosen.map((f) => URL.createObjectURL(f)));
@@ -64,22 +69,35 @@ export function UploadPage() {
   async function upload() {
     setBusy(true);
     setError("");
+    const up: UploadedPhoto[] = [];
+    const toDrafts = () =>
+      up.map((p): Draft => ({
+        id: p.id, video: p.media_type === "video", thumb: p.thumb_url, aiStatus: p.ai_status, ai: null, label: "", date: presetDate ?? p.taken_date,
+        dateSource: presetDate ? "manual" : p.date_source, cats: [], visibility: "private", memo: "",
+        editing: p.ai_status !== "pending", aiTouched: false, done: false,
+      }));
     try {
-      const form = new FormData();
-      files.forEach((f) => form.append("files", f));
-      const r = await api.upload<{ photos: UploadedPhoto[] }>("/photos", form);
-      setDrafts(
-        r.photos.map((p) => ({
-          id: p.id, thumb: p.thumb_url, aiStatus: p.ai_status, ai: null, label: "", date: presetDate ?? p.taken_date,
-          dateSource: presetDate ? "manual" : p.date_source, cats: [], visibility: "private", memo: "",
-          editing: p.ai_status !== "pending", aiTouched: false, done: false,
-        })),
-      );
-      setCur(0);
+      const images = files.filter((f) => !isVideo(f));
+      if (images.length) {
+        const form = new FormData();
+        images.forEach((f) => form.append("files", f));
+        up.push(...(await api.upload<{ photos: UploadedPhoto[] }>("/photos", form)).photos);
+      }
+      // 영상은 한 개씩(서버가 MP4로 다시 만드느라 시간이 걸린다)
+      for (const v of files.filter(isVideo)) {
+        const form = new FormData();
+        form.append("file", v);
+        up.push(...(await api.upload<{ photos: UploadedPhoto[] }>("/photos/video", form)).photos);
+      }
     } catch (e) {
-      setError(errorText(e));
+      // 일부만 올라갔으면 그것부터 기록하게 한다(올라간 것이 서버에 초안으로만 남지 않게)
+      setError(up.length ? `일부를 올리지 못했어요: ${errorText(e)}` : errorText(e));
     } finally {
       setBusy(false);
+    }
+    if (up.length) {
+      setDrafts(toDrafts());
+      setCur(0);
     }
   }
 
@@ -159,19 +177,21 @@ export function UploadPage() {
         <p className="lead grow" style={{ textAlign: "center" }}>새 기록</p>
         <span className="meta" style={{ minWidth: 26, textAlign: "right" }}>{drafts.length ? `${cur + 1}/${drafts.length}` : ""}</span>
       </div>
-      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={pick} data-testid="file-input" />
+      <input ref={fileInput} type="file" accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(",")} multiple hidden onChange={pick} data-testid="file-input" />
 
       {!drafts.length ? (
         <>
           {files.length === 0 ? (
             <button className="drop" onClick={() => fileInput.current?.click()} aria-label="사진 고르기">
               <Icon name="camera" size={34} />
-              <b>{presetDate ? `${formatDay(presetDate)}의 사진을 골라 주세요` : "오늘의 사진을 골라 주세요"}</b>
-              <span className="meta">한 번에 5장, 한 장에 10MB까지</span>
+              <b>{presetDate ? `${formatDay(presetDate)}의 사진·영상을 골라 주세요` : "오늘의 사진·영상을 골라 주세요"}</b>
+              <span className="meta">한 번에 5개 · 사진 10MB, 영상 60초·100MB까지</span>
             </button>
           ) : (
             <div className="picker">
-              {previews.map((u, i) => <img key={u} src={u} alt={`고른 사진 ${i + 1}`} />)}
+              {previews.map((u, i) => isVideo(files[i]) ? (
+                <span key={u} className="vid-prev"><video src={u} muted playsInline preload="metadata" aria-label={`고른 영상 ${i + 1}`} /><Icon name="play" size={18} /></span>
+              ) : <img key={u} src={u} alt={`고른 사진 ${i + 1}`} />)}
               {files.length < MAX_FILES && (
                 <button className="add" aria-label="사진 고르기" onClick={() => fileInput.current?.click()}>
                   <Icon name="plus" />더 고르기
@@ -179,16 +199,17 @@ export function UploadPage() {
               )}
             </div>
           )}
-          <p className="note" style={{ marginTop: 16 }}><Icon name="lock" size={14} />사진 속 위치정보(GPS)는 저장하기 전에 지워져요</p>
+          <p className="note" style={{ marginTop: 16 }}><Icon name="lock" size={14} />사진·영상 속 위치정보(GPS)는 저장하기 전에 지워져요</p>
           {error && <ErrorBox text={error} />}
           <button className="btn pop" style={{ marginTop: 24 }} disabled={!files.length || busy} onClick={upload}>
-            {busy ? "올리는 중…" : files.length ? `${files.length}장 올리기` : "올리기"}
+            {busy ? (files.some(isVideo) ? "영상을 정리하는 중…" : "올리는 중…") : files.length ? `${files.length}개 올리기` : "올리기"}
           </button>
         </>
       ) : d && (
         <>
           <div className="compose-photo">
-            <img className="hero-photo" src={d.thumb} alt="올린 사진" />
+            <img className="hero-photo" src={d.thumb} alt={d.video ? "올린 영상의 첫 화면" : "올린 사진"} />
+            {d.video && <span className="play-badge big" aria-hidden><Icon name="play" size={22} /></span>}
             <AiFloat d={d}
               onAccept={() => update({ label: d.ai?.label ?? "", cats: d.ai?.suggested_category_ids ?? [], editing: false, aiTouched: true })}
               onEdit={() => update({ editing: true, aiTouched: true })} />
@@ -237,7 +258,7 @@ export function UploadPage() {
             <div className="date-row">
               <div className="grow">
                 <div style={{ fontWeight: 700 }}>{formatDay(d.date, true)}</div>
-                <div className="meta">{d.dateSource === "exif" ? "사진을 찍은 날" : d.dateSource === "manual" ? "직접 고른 날" : "올린 날"}</div>
+                <div className="meta">{d.dateSource === "exif" ? (d.video ? "영상을 찍은 날" : "사진을 찍은 날") : d.dateSource === "manual" ? "직접 고른 날" : "올린 날"}</div>
               </div>
               <input type="date" aria-label="날짜 바꾸기" value={d.date} max={kstToday()} min="1900-01-01"
                 onChange={(e) => e.target.value && update({ date: e.target.value, dateSource: "manual" })} />

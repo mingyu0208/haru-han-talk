@@ -77,6 +77,9 @@ class Photo(Base):
     )
     storage_key: Mapped[str] = mapped_column(String(64), unique=True)
     thumb_key: Mapped[str] = mapped_column(String(64))
+    media_type: Mapped[str] = mapped_column(String(5), default="image", server_default="image")
+    video_key: Mapped[str | None] = mapped_column(String(64))  # 영상이면 MP4 파일
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
     width: Mapped[int] = mapped_column(Integer)
     height: Mapped[int] = mapped_column(Integer)
     taken_date: Mapped[date] = mapped_column(Date)

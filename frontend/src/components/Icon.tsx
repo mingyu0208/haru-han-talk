@@ -21,6 +21,9 @@ const PATHS = {
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   "chevron-down": "M6 9l6 6 6-6",
   pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
+  flip: "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
+  play: "M8 5v14l11-7z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

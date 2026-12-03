@@ -28,7 +28,8 @@ class Owner(BaseModel):
 class FeedItem(BaseModel):
     id: uuid.UUID
     label: str | None
-    thumb_url: str
+    thumb_url: str  # 영상이면 첫 화면
+    media_type: str
 
 
 class FeedPost(BaseModel):
@@ -114,7 +115,12 @@ def public_feed(
                 owner=Owner(handle=u.handle, display_name=u.display_name),
                 taken_date=k[1],
                 photos=[
-                    FeedItem(id=p.id, label=p.label, thumb_url=storage.presign(p.thumb_key))
+                    FeedItem(
+                        id=p.id,
+                        label=p.label,
+                        thumb_url=storage.presign(p.thumb_key),
+                        media_type=p.media_type,
+                    )
                     for p, _ in items[:MAX_PER_POST]
                 ],
                 count=len(items),

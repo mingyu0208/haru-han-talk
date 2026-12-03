@@ -11,6 +11,7 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
 
   // 2) 업로드: AI가 꺼진 개발 환경이므로 '직접 입력' 안내가 나와야 한다
   await a.page.getByRole("link", { name: "사진 올리기" }).click();
+  await a.page.getByRole("link", { name: "앨범에서 고르기" }).click(); // 휴대폰은 + 가 카메라 → 앨범으로
   await a.page.getByTestId("file-input").setInputFiles(PHOTO);
   await a.page.getByRole("button", { name: "올리기" }).click();
   await expect(a.page.getByTestId("ai-disabled")).toBeVisible();
@@ -148,6 +149,7 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
 test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋아요는 서버가 403)", async ({ browser }) => {
   const owner = await newUser(browser, "e2ep", "공개주인");
   await owner.page.getByRole("link", { name: "사진 올리기" }).click();
+  await owner.page.getByRole("link", { name: "앨범에서 고르기" }).click(); // 휴대폰은 + 가 카메라 → 앨범으로
   await owner.page.getByTestId("file-input").setInputFiles(PHOTO);
   await owner.page.getByRole("button", { name: "올리기" }).click();
   await owner.page.getByLabel("이름").fill("한강 러닝");
