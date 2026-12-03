@@ -2,6 +2,7 @@
 
 import pytest
 
+from tests.conftest import run_alembic
 from tests.test_photos_lifecycle_api import new_photo, published
 from tests.test_photos_upload_api import user
 
@@ -80,3 +81,35 @@ def test_recap_limit(auth_client, monkeypatch):
         published(auth_client, h, taken_date=d)
     r = recap(auth_client, h)
     assert dates(r) == ["2026-11-01", "2026-11-02"] and r.json()["days"] == 2
+
+
+# ---------- 새 달 카드: 본 달 기록(계정에 저장 → 기기끼리 공유) ----------
+
+ME = "/api/v1/me"
+
+
+def test_recap_seen_month_default_none(auth_client):
+    h = user(auth_client)
+    assert auth_client.get(ME, headers=h).json()["recap_seen_month"] is None
+
+
+def test_recap_seen_month_only_moves_forward(auth_client):
+    h = user(auth_client)
+    r = auth_client.patch(ME, json={"recap_seen_month": "2026-11"}, headers=h)
+    assert r.status_code == 200 and r.json()["recap_seen_month"] == "2026-11"
+    # 지난 달을 다시 봐도 '최근 본 달'은 뒤로 가지 않는다
+    r = auth_client.patch(ME, json={"recap_seen_month": "2026-09"}, headers=h)
+    assert r.json()["recap_seen_month"] == "2026-11"
+    assert auth_client.get(ME, headers=h).json()["recap_seen_month"] == "2026-11"
+
+
+@pytest.mark.parametrize("bad", ["2026-13", "2026-1", "", None, 202611])
+def test_recap_seen_month_rejects_bad(auth_client, bad):
+    h = user(auth_client)
+    assert auth_client.patch(ME, json={"recap_seen_month": bad}, headers=h).status_code == 422
+
+
+def test_migration_0012_roundtrip(db):
+    db.close()
+    run_alembic("downgrade", "0011")
+    run_alembic("upgrade", "head")

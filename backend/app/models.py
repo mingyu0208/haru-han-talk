@@ -36,6 +36,8 @@ class User(Base):
     is_private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     avatar_key: Mapped[str | None] = mapped_column(String(64))
     reminders_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # 모아보기 새 달 카드를 이미 본 달(YYYY-MM). 이 달까지는 카드를 다시 띄우지 않는다
+    recap_seen_month: Mapped[str | None] = mapped_column(String(7))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

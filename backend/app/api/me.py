@@ -33,6 +33,10 @@ class MeOut(BaseModel):
     is_private: bool
     avatar_url: str | None
     reminders_enabled: bool
+    recap_seen_month: str | None
+
+
+YearMonth = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", strict=True)]
 
 
 class MeIn(BaseModel):
@@ -42,6 +46,8 @@ class MeIn(BaseModel):
     bio: str | None = Field(default=None, max_length=300)  # 최종 길이(150)는 정리 후 검사
     is_private: StrictBool | None = None  # "yes" 같은 값을 참으로 바꿔 받지 않음
     reminders_enabled: StrictBool | None = None  # 저녁 기록 알림
+    # 모아보기 카드를 본 달. 앞으로만 간다(지난 달을 다시 봐도 줄지 않음)
+    recap_seen_month: YearMonth | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -65,11 +71,11 @@ class MeIn(BaseModel):
             raise ValueError("150자, 4줄까지, 제어문자 금지")
         return v
 
-    @field_validator("is_private", "reminders_enabled")
+    @field_validator("is_private", "reminders_enabled", "recap_seen_month")
     @classmethod
-    def _priv(cls, v: bool | None) -> bool:
+    def _priv(cls, v: bool | str | None) -> bool | str:
         if v is None:
-            raise ValueError("true/false")
+            raise ValueError("null 불가")
         return v
 
 
@@ -101,6 +107,7 @@ def _me_out(request: Request, u: User) -> MeOut:
         bio=u.bio,
         is_private=u.is_private,
         reminders_enabled=u.reminders_enabled,
+        recap_seen_month=u.recap_seen_month,
         avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
     )
 
@@ -133,6 +140,8 @@ def update_me(
     db: Session = Depends(get_db),
 ):
     for k, v in body.model_dump(exclude_unset=True).items():
+        if k == "recap_seen_month" and me.recap_seen_month:
+            v = max(v, me.recap_seen_month)  # YYYY-MM은 문자열 비교 = 날짜 비교
         setattr(me, k, v)
     db.add(me)
     db.commit()

@@ -11,6 +11,7 @@ import { Login } from "./pages/Login";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { RecapPage } from "./pages/RecapPage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
 import { StreakPage } from "./pages/StreakPage";
@@ -63,6 +64,7 @@ export function App() {
             <Route path="/upload" element={<UploadPage />} />
             <Route path="/camera" element={<CameraPage />} />
             <Route path="/streak" element={<StreakPage />} />
+            <Route path="/recap/:month" element={<RecapPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
