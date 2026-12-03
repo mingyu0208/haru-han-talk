@@ -3,7 +3,7 @@
 export type Visibility = "public" | "followers" | "private";
 export type AiStatus = "pending" | "done" | "low_confidence" | "failed" | "disabled";
 
-export type Me = { id: string; handle: string; display_name: string };
+export type Me = { id: string; handle: string; display_name: string; bio: string; is_private: boolean; avatar_url: string | null };
 export type UserRef = { handle: string; display_name: string };
 export type Category = { id: string; name: string; is_system: boolean };
 
@@ -53,8 +53,12 @@ export type FollowStatus = "none" | "pending" | "accepted";
 export type Profile = {
   handle: string;
   display_name: string;
+  bio: string;
+  is_private: boolean;
+  avatar_url: string | null;
+  can_view_posts: boolean; // 비공개 계정이고 친구가 아니면 false(머리 부분만 보임)
   relation: { i_follow: FollowStatus; follows_me: FollowStatus };
-  counts: { followers: number; following: number };
+  counts: { posts: number; followers: number; following: number };
 };
 
 export type FollowRequest = { id: string; handle: string; display_name: string; created_at: string };

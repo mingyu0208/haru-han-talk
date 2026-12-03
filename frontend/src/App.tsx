@@ -8,6 +8,8 @@ import { FeedPage } from "./pages/FeedPage";
 import { FriendsPage } from "./pages/FriendsPage";
 import { Login } from "./pages/Login";
 import { NotificationsPage } from "./pages/NotificationsPage";
+import { ProfileEditPage } from "./pages/ProfileEditPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
 import { UploadPage } from "./pages/UploadPage";
@@ -49,13 +51,15 @@ export function App() {
           <Route element={<RequireAuth />}>
             <Route element={<WithTabs />}>
               <Route path="/" element={<CalendarPage />} />
-              <Route path="/u/:handle" element={<OtherCalendar />} />
+              <Route path="/me" element={<ProfilePage />} />
+              <Route path="/u/:handle" element={<OtherProfile />} />
               <Route path="/feed" element={<FeedPage />} />
               <Route path="/friends" element={<FriendsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
             </Route>
             <Route path="/u/:handle/day/:date" element={<DayPage />} />
             <Route path="/upload" element={<UploadPage />} />
+            <Route path="/me/edit" element={<ProfileEditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -65,7 +69,7 @@ export function App() {
 }
 
 /** 사람이 바뀌면 화면 상태(탭·필터)를 새로 시작한다. */
-function OtherCalendar() {
+function OtherProfile() {
   const { handle } = useParams();
-  return <CalendarPage key={handle} />;
+  return <ProfilePage key={handle} />;
 }

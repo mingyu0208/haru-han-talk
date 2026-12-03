@@ -33,7 +33,9 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   const b = await newUser(browser, "e2eb", "비이");
   await b.page.goto(`/u/${a.handle}`);
   await expect(b.page.getByTestId("profile-name")).toHaveText("에이");
-  await expect(b.page.locator(`[data-date="${today}"] img.thumb`)).toHaveCount(0);
+  // 친구 공개 기록이라 아직 격자에도 숫자에도 없다
+  await expect(b.page.getByTestId("count-posts")).toHaveText("0");
+  await expect(b.page.getByText("볼 수 있는 기록이 아직 없어요.")).toBeVisible();
 
   // B → A 팔로우 요청(친구 화면의 정확히 일치 검색)
   await b.page.goto("/friends");
@@ -51,6 +53,8 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   // 6) B가 친구 달력에서 A의 사진을 본다
   await b.page.goto("/friends");
   await b.page.getByTestId("following").filter({ hasText: a.handle }).click();
+  // 프로필은 기록 격자가 먼저, '달력' 탭으로 달력을 본다
+  await b.page.getByRole("tab", { name: "달력" }).click();
   const friendCell = b.page.locator(`[data-date="${today}"]`);
   await expect(friendCell.locator("img.thumb")).toBeVisible();
   await friendCell.click();
@@ -95,7 +99,7 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   await a.page.getByRole("button", { name: "저장" }).click();
   await expect(a.page.getByTestId("photo-label")).toHaveText("더블 치즈버거");
   await expect(a.page.getByTestId("visibility")).toHaveText("전체 공개");
-  await expect(a.page.getByTestId("owner-profile")).toHaveAttribute("href", "/");
+  await expect(a.page.getByTestId("owner-profile")).toHaveAttribute("href", "/me");
 
   // 11) 기록 없는 지난 날짜를 눌러 그날 기록을 올린다(날짜가 자동으로 그날)
   const [y, m] = today.split("-").map(Number);

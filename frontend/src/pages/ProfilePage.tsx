@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { api } from "../api/client";
+import type { ListPhoto, Page, Profile } from "../api/types";
+import { useMe } from "../auth";
+import { Icon } from "../components/Icon";
+import { Avatar, ErrorBox, Loading } from "../components/ui";
+import { shortDay } from "../lib/date";
+import { errorText, useLoad } from "../lib/hooks";
+import { CalendarView } from "./CalendarPage";
+
+const enc = encodeURIComponent;
+
+/**
+ * 프로필("/me", "/u/:handle"): 위에 사진·이름·소개·숫자, 아래에 기록 격자와 달력.
+ * 비공개 계정이면 친구가 아닌 사람에게는 머리 부분만 보인다(기록은 서버가 막는다).
+ */
+export function ProfilePage() {
+  const me = useMe();
+  const params = useParams();
+  const handle = params.handle ?? me.handle;
+  const mine = handle === me.handle;
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get("tab") === "cal" ? "cal" : "grid";
+  const profile = useLoad(() => api.get<Profile>(`/users/${enc(handle)}`), [handle]);
+  const p = profile.data;
+
+  const setTab = (t: "grid" | "cal") =>
+    setSp((prev) => { const n = new URLSearchParams(prev); if (t === "cal") n.set("tab", "cal"); else n.delete("tab"); return n; }, { replace: true });
+
+  return (
+    <div className="screen">
+      <ProfileBar handle={handle} mine={mine} profile={p} reload={profile.reload} />
+      {profile.error ? (
+        <ErrorBox text={errorText(profile.error)} />
+      ) : !p ? (
+        <Loading />
+      ) : (
+        <>
+          <ProfileHead p={p} mine={mine} reload={profile.reload} />
+          {p.can_view_posts ? (
+            <>
+              <div className="segment" role="tablist" style={{ margin: "4px 0 18px" }}>
+                <button role="tab" aria-selected={tab === "grid"} className={tab === "grid" ? "on" : ""} onClick={() => setTab("grid")}>기록</button>
+                <button role="tab" aria-selected={tab === "cal"} className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>달력</button>
+              </div>
+              {tab === "grid" ? <PhotoGrid handle={handle} mine={mine} /> : <CalendarView handle={handle} mine={mine} ownerName={p.display_name} />}
+            </>
+          ) : (
+            <div className="locked" data-testid="private-locked">
+              <Icon name="lock" size={28} />
+              <p className="lead">비공개 계정이에요</p>
+              <p className="meta">팔로우 요청이 수락되면 {p.display_name}님의 기록을 볼 수 있어요.</p>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ProfileBar({ handle, mine, profile, reload }: { handle: string; mine: boolean; profile?: Profile | null; reload: () => void }) {
+  const nav = useNavigate();
+  const [menu, setMenu] = useState(false);
+  const [msg, setMsg] = useState("");
+  const rel = profile?.relation.i_follow ?? "none";
+
+  async function act(fn: () => Promise<unknown>, done?: string) {
+    setMsg("");
+    try {
+      await fn();
+      if (done) setMsg(done);
+      reload();
+    } catch (e) {
+      setMsg(errorText(e));
+    }
+  }
+
+  return (
+    <>
+      <div className="bar">
+        <button className="icon-btn" aria-label="뒤로" onClick={() => nav(-1)}><Icon name="chevron-left" size={26} /></button>
+        <p className="lead grow handle-title">@{handle}{profile?.is_private && <Icon name="lock" size={14} />}</p>
+        {!mine && profile && <button className="icon-btn" aria-label="더보기" aria-expanded={menu} onClick={() => setMenu(!menu)}>⋯</button>}
+      </div>
+      {menu && profile && (
+        <div className="sheet">
+          <div className="row" style={{ flexWrap: "wrap" }}>
+            {rel !== "none" && (
+              <button className="pill soft" onClick={() => act(() => api.del(`/users/${enc(handle)}/follow`), rel === "pending" ? "요청을 취소했어요." : "팔로우를 끊었어요.")}>
+                {rel === "pending" ? "요청 취소" : "팔로우 끊기"}
+              </button>
+            )}
+            <button className="pill warn" onClick={() => act(() => api.post(`/users/${enc(handle)}/block`)).then(() => nav("/friends", { replace: true }))}>
+              차단하기
+            </button>
+          </div>
+          <p className="meta" style={{ margin: "10px 0 0" }}>차단하면 서로의 기록과 계정이 보이지 않아요.</p>
+        </div>
+      )}
+      {msg && <p className="notice" role="status">{msg}</p>}
+    </>
+  );
+}
+
+const RELATION: Record<string, string> = { accepted: "팔로잉", pending: "요청 보냄" };
+
+function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: () => void }) {
+  const [msg, setMsg] = useState("");
+  const rel = p.relation.i_follow;
+  async function follow() {
+    setMsg("");
+    try {
+      await api.post(`/users/${enc(p.handle)}/follow`);
+      setMsg("팔로우 요청을 보냈어요.");
+      reload();
+    } catch (e) {
+      setMsg(errorText(e));
+    }
+  }
+  return (
+    <section className="profile-head">
+      <div className="row" style={{ gap: 18 }}>
+        <Avatar name={p.display_name} url={p.avatar_url} size="xl" />
+        <dl className="stats grow">
+          <div><dd data-testid="count-posts">{p.counts.posts}</dd><dt>기록</dt></div>
+          <div><dd>{p.counts.followers}</dd><dt>팔로워</dt></div>
+          <div><dd>{p.counts.following}</dd><dt>팔로잉</dt></div>
+        </dl>
+      </div>
+      <p className="title" data-testid="profile-name">{p.display_name}</p>
+      {p.bio && <p className="bio" data-testid="profile-bio">{p.bio}</p>}
+      <div className="row profile-actions">
+        {mine ? (
+          <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
+        ) : rel === "none" ? (
+          <button className="pill grow" onClick={follow}>팔로우 요청</button>
+        ) : (
+          <span className="pill soft grow">{RELATION[rel]}</span>
+        )}
+      </div>
+      {msg && <p className="notice" role="status">{msg}</p>}
+    </section>
+  );
+}
+
+function PhotoGrid({ handle, mine }: { handle: string; mine: boolean }) {
+  const nav = useNavigate();
+  const [extra, setExtra] = useState<ListPhoto[]>([]);
+  const [cursor, setCursor] = useState<string | null | undefined>(undefined);
+  const first = useLoad(() => api.get<Page<"photos", ListPhoto>>(`/users/${enc(handle)}/photos?limit=30`), [handle]);
+  if (first.loading) return <Loading />;
+  if (first.error) return <ErrorBox text={errorText(first.error)} />;
+  const photos = [...(first.data?.photos ?? []), ...extra];
+  const next = cursor === undefined ? first.data?.next_cursor : cursor;
+  if (!photos.length) {
+    return mine ? (
+      <div className="empty-day">
+        <p className="lead">아직 올린 기록이 없어요.</p>
+        <Link className="btn pop" to="/upload">첫 기록 올리기</Link>
+      </div>
+    ) : (
+      <p className="empty">볼 수 있는 기록이 아직 없어요.</p>
+    );
+  }
+  return (
+    <>
+      <div className="grid3" data-testid="profile-grid">
+        {photos.map((p) => (
+          <button key={p.id} onClick={() => nav(`/u/${enc(handle)}/day/${p.taken_date}`)} aria-label={`${shortDay(p.taken_date)} ${p.label ?? ""}`.trim()}>
+            <img src={p.thumb_url} alt="" loading="lazy" />
+          </button>
+        ))}
+      </div>
+      {next && (
+        <button className="link" onClick={async () => {
+          const r = await api.get<Page<"photos", ListPhoto>>(`/users/${enc(handle)}/photos?limit=30&cursor=${enc(next)}`);
+          setExtra((x) => [...x, ...r.photos]);
+          setCursor(r.next_cursor);
+        }}>더 보기</button>
+      )}
+    </>
+  );
+}

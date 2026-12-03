@@ -129,6 +129,7 @@ export function createClient(opts: Options = {}) {
     patch: <T = unknown>(path: string, json?: unknown) => request<T>("PATCH", path, { json }),
     del: <T = unknown>(path: string) => request<T>("DELETE", path),
     upload: <T = unknown>(path: string, form: FormData) => request<T>("POST", path, { form }),
+    uploadPut: <T = unknown>(path: string, form: FormData) => request<T>("PUT", path, { form }),
 
     async login(handle: string, password: string): Promise<void> {
       const r = await request<{ access_token: string }>("POST", "/auth/login", { json: { handle, password } });

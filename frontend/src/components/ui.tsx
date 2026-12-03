@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Icon } from "./Icon";
 
-export function Avatar({ name, size }: { name: string; size?: "sm" | "lg" }) {
-  // 첫 글자만(프로필 사진 기능 없음). 글자로 렌더링되므로 이스케이프는 React가 한다.
-  return <span className={size ? `avatar ${size}` : "avatar"}>{Array.from(name)[0] ?? "?"}</span>;
+export function Avatar({ name, url, size }: { name: string; url?: string | null; size?: "sm" | "lg" | "xl" }) {
+  // 프로필 사진이 없으면 이름 첫 글자. 글자로 렌더링되므로 이스케이프는 React가 한다.
+  const cls = size ? `avatar ${size}` : "avatar";
+  if (url) return <img className={cls} src={url} alt="" />;
+  return <span className={cls}>{Array.from(name)[0] ?? "?"}</span>;
 }
 
 export function BackBar({ children, right }: { children?: ReactNode; right?: ReactNode }) {

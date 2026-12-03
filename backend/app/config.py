@@ -87,7 +87,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "KAKAO_CLIENT_SECRET이 필요합니다(카카오 콘솔에서 Client Secret을 켜 주세요)."
             )
-        if self.is_prod and self.oauth_providers and not self.public_base_url.startswith("https://"):
+        if (
+            self.is_prod
+            and self.oauth_providers
+            and not self.public_base_url.startswith("https://")
+        ):
             raise ValueError("운영 환경의 PUBLIC_BASE_URL은 https여야 합니다.")
 
         if self.is_prod:

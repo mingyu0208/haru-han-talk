@@ -90,6 +90,7 @@ class RelationOut(BaseModel):
 
 
 class CountsOut(BaseModel):
+    posts: int  # 보는 사람이 볼 수 있는 기록 수
     followers: int
     following: int
 
@@ -97,6 +98,11 @@ class CountsOut(BaseModel):
 class ProfileOut(BaseModel):
     handle: str
     display_name: str
+    bio: str
+    is_private: bool
+    avatar_url: str | None
+    # 기록(사진 격자·달력)을 볼 수 있는가: 본인, 공개 계정, 또는 비공개 계정의 친구
+    can_view_posts: bool
     relation: RelationOut
     counts: CountsOut
 
@@ -110,18 +116,28 @@ def _status(db: Session, follower: uuid.UUID, followee: uuid.UUID) -> str:
     return st or "none"
 
 
-def _profile(db: Session, viewer: User, u: User) -> ProfileOut:
+def avatar_url(request: Request, u: User) -> str | None:
+    return request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None
+
+
+def _profile(request: Request, db: Session, viewer: User, u: User) -> ProfileOut:
     def count(col) -> int:
         return db.scalar(select(func.count()).where(col == u.id, Friendship.status == "accepted"))
 
+    i_follow = _status(db, viewer.id, u.id)
+    posts = db.scalar(select(func.count()).select_from(Photo).where(*_shown(viewer, u)))
     return ProfileOut(
         handle=u.handle,
         display_name=u.display_name,
-        relation=RelationOut(
-            i_follow=_status(db, viewer.id, u.id), follows_me=_status(db, u.id, viewer.id)
-        ),
+        bio=u.bio,
+        is_private=u.is_private,
+        avatar_url=avatar_url(request, u),
+        can_view_posts=viewer.id == u.id or not u.is_private or i_follow == "accepted",
+        relation=RelationOut(i_follow=i_follow, follows_me=_status(db, u.id, viewer.id)),
         counts=CountsOut(
-            followers=count(Friendship.followee_id), following=count(Friendship.follower_id)
+            posts=posts,
+            followers=count(Friendship.followee_id),
+            following=count(Friendship.follower_id),
         ),
     )
 
@@ -136,7 +152,7 @@ def search_user(
 ):
     # 정확히 일치만(부분 검색·와일드카드 없음) + 분당 30회: 회원 목록 수집 방지
     enforce_rate_limit(request, [(f"search:{viewer.id}", 30, 60)])
-    return _profile(db, viewer, _owner(db, handle.strip().lower(), viewer, request))
+    return _profile(request, db, viewer, _owner(db, handle.strip().lower(), viewer, request))
 
 
 @router.get("/{handle}", response_model=ProfileOut)
@@ -146,7 +162,7 @@ def get_profile(
     viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return _profile(db, viewer, _owner(db, handle, viewer, request))
+    return _profile(request, db, viewer, _owner(db, handle, viewer, request))
 
 
 # ---------- 팔로우 ----------
