@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import { VISIBILITY_LABEL, type AiStatus, type Category, type Photo, type UploadedPhoto, type Visibility } from "../api/types";
 import { useMe } from "../auth";
@@ -32,6 +32,10 @@ type Draft = {
 export function UploadPage() {
   const me = useMe();
   const nav = useNavigate();
+  const [sp] = useSearchParams();
+  // 달력에서 날짜를 골라 들어오면 그날로 기록한다(형식이 맞고 오늘까지일 때만). 서버도 미래 날짜는 거부한다.
+  const rawDate = sp.get("date") ?? "";
+  const presetDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= kstToday() ? rawDate : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
@@ -66,8 +70,8 @@ export function UploadPage() {
       const r = await api.upload<{ photos: UploadedPhoto[] }>("/photos", form);
       setDrafts(
         r.photos.map((p) => ({
-          id: p.id, thumb: p.thumb_url, aiStatus: p.ai_status, ai: null, label: "", date: p.taken_date,
-          dateSource: p.date_source, cats: [], visibility: "private", memo: "",
+          id: p.id, thumb: p.thumb_url, aiStatus: p.ai_status, ai: null, label: "", date: presetDate ?? p.taken_date,
+          dateSource: presetDate ? "manual" : p.date_source, cats: [], visibility: "private", memo: "",
           editing: p.ai_status !== "pending", aiTouched: false, done: false,
         })),
       );
@@ -162,7 +166,7 @@ export function UploadPage() {
           {files.length === 0 ? (
             <button className="drop" onClick={() => fileInput.current?.click()} aria-label="사진 고르기">
               <Icon name="camera" size={34} />
-              <b>오늘의 사진을 골라 주세요</b>
+              <b>{presetDate ? `${formatDay(presetDate)}의 사진을 골라 주세요` : "오늘의 사진을 골라 주세요"}</b>
               <span className="meta">한 번에 5장, 한 장에 10MB까지</span>
             </button>
           ) : (

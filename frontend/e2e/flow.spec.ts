@@ -59,6 +59,9 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   // 7) 좋아요
   await b.page.getByRole("button", { name: "좋아요" }).click();
   await expect(b.page.getByTestId("like-count")).toHaveText("1");
+  // 남의 기록에는 수정 버튼이 없고, 위쪽 프로필 버튼은 주인(A)의 달력으로 간다
+  await expect(b.page.getByRole("button", { name: "수정" })).toHaveCount(0);
+  await expect(b.page.getByTestId("owner-profile")).toHaveAttribute("href", `/u/${a.handle}`);
 
   // 8) 댓글: 스크립트가 든 댓글이 실행되지 않고 글자 그대로 보여야 한다
   await b.page.getByRole("textbox", { name: "댓글" }).fill(XSS);
@@ -84,6 +87,54 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   // 댓글 알림을 누르면 그날 상세로 가고, A(사진 주인)도 그 댓글을 글자로 본다
   await notes.filter({ hasText: "댓글을 남겼어요" }).click();
   await expect(a.page.getByTestId("comment").last().locator(".body")).toHaveText(XSS);
+
+  // 10) A가 자기 기록을 고친다(이름·공개 범위)
+  await a.page.getByRole("button", { name: "수정" }).click();
+  await a.page.getByLabel("이름").fill("더블 치즈버거");
+  await a.page.getByRole("radio", { name: "전체 공개" }).click();
+  await a.page.getByRole("button", { name: "저장" }).click();
+  await expect(a.page.getByTestId("photo-label")).toHaveText("더블 치즈버거");
+  await expect(a.page.getByTestId("visibility")).toHaveText("전체 공개");
+  await expect(a.page.getByTestId("owner-profile")).toHaveAttribute("href", "/");
+
+  // 11) 기록 없는 지난 날짜를 눌러 그날 기록을 올린다(날짜가 자동으로 그날)
+  const [y, m] = today.split("-").map(Number);
+  const prevFirst = m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
+  await a.page.goto("/");
+  await a.page.getByRole("button", { name: "이전 달" }).click();
+  await a.page.locator(`[data-date="${prevFirst}"]`).click();
+  await a.page.getByRole("link", { name: "이날 기록 올리기" }).click();
+  await a.page.getByTestId("file-input").setInputFiles(PHOTO);
+  await a.page.getByRole("button", { name: "올리기" }).click();
+  await a.page.getByLabel("이름").fill("지난달 산책");
+  await a.page.getByRole("button", { name: "기록하기" }).click();
+  await expect(a.page).toHaveURL(new RegExp(`/day/${prevFirst}$`));
+  await expect(a.page.getByTestId("photo-label")).toHaveText("지난달 산책");
+  // 12) 연도 옆 버튼으로 연·월·일을 골라 바로 간다(오지 않은 달은 고를 수 없음)
+  await a.page.goto("/");
+  await a.page.getByRole("button", { name: "날짜 고르기" }).click();
+  const picker = a.page.getByRole("dialog", { name: "연·월·일 고르기" });
+  if (m < 12) await expect(picker.getByRole("radio", { name: `${m + 1}월`, exact: true })).toBeDisabled();
+  await picker.getByRole("radio", { name: String(y - 1) }).click();
+  await picker.getByRole("radio", { name: "3월", exact: true }).click();
+  await expect(picker.getByRole("radio", { name: "12월", exact: true })).toBeEnabled();
+  await picker.getByRole("button", { name: "이 달 보기" }).click();
+  await expect(a.page.getByTestId("month")).toContainText(`${y - 1}`);
+  await expect(a.page.getByTestId("month")).toContainText("3월");
+  await a.page.getByRole("button", { name: "날짜 고르기" }).click();
+  await picker.getByRole("radio", { name: "15일", exact: true }).click();
+  await picker.getByRole("button", { name: "그날 보기" }).click();
+  await expect(a.page).toHaveURL(new RegExp(`/day/${y - 1}-03-15$`));
+  await expect(a.page.getByRole("link", { name: "이날 기록 올리기" })).toBeVisible();
+
+  // 아직 오지 않은 날은 누를 수 없다
+  await a.page.goto("/");
+  await a.page.getByRole("button", { name: "다음 달" }).click();
+  await expect(a.page.locator("[data-date] >> nth=0")).toBeDisabled();
+  // '오늘'로 이번 달에 돌아오면 그 버튼은 사라진다
+  await a.page.getByRole("button", { name: "오늘", exact: true }).click();
+  await expect(a.page.locator(`[data-date="${today}"]`)).toBeVisible();
+  await expect(a.page.getByRole("button", { name: "오늘", exact: true })).toHaveCount(0);
 
   // 보안 감시 결과: CSP 위반·스크립트 실행(대화상자)·JS 오류가 하나도 없어야 한다
   expect(a.problems).toEqual([]);

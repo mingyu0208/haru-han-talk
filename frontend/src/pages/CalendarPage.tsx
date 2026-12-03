@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { CalendarDay, Category, ListPhoto, Page, Profile } from "../api/types";
 import { useAuth, useMe } from "../auth";
+import { DatePicker } from "../components/DatePicker";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { Avatar, ErrorBox, Loading } from "../components/ui";
@@ -22,6 +23,7 @@ export function CalendarPage() {
   const month = /^\d{4}-\d{2}$/.test(sp.get("month") ?? "") ? sp.get("month")! : monthOf(kstToday());
   const [cat, setCat] = useState<string | null>(null);
   const [tab, setTab] = useState<"cal" | "list">("cal");
+  const [picking, setPicking] = useState(false);
 
   const profile = useLoad(() => (mine ? Promise.resolve(null) : api.get<Profile>(`/users/${enc(handle)}`)), [handle, mine]);
   const cats = useLoad(() => (mine ? api.get<{ categories: Category[] }>("/me/categories") : Promise.resolve(null)), [mine]);
@@ -59,12 +61,28 @@ export function CalendarPage() {
       ) : (
         <>
           <div className="month">
-            <h1 className="display" data-testid="month"><small>{y}</small>{m}월</h1>
+            <h1 className="display" data-testid="month">
+              <button className="pick-toggle" aria-expanded={picking} aria-label={`${y}년 ${m}월, 날짜 고르기`} onClick={() => setPicking(!picking)}>
+                <small>{y}<Icon name="chevron-down" size={16} /></small>{m}월
+              </button>
+            </h1>
             <div className="nav">
+              {month !== monthOf(kstToday()) && (
+                <button className="today-btn" onClick={() => { setPicking(false); setMonth(monthOf(kstToday())); }}>오늘</button>
+              )}
               <button aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))}><Icon name="chevron-left" /></button>
               <button aria-label="다음 달" onClick={() => setMonth(addMonths(month, 1))}><Icon name="chevron-right" /></button>
             </div>
           </div>
+
+          {picking && (
+            <DatePicker
+              month={month}
+              onClose={() => setPicking(false)}
+              onMonth={(mo) => { setPicking(false); setMonth(mo); }}
+              onDay={(d) => { setPicking(false); nav(`/u/${enc(handle)}/day/${d}`); }}
+            />
+          )}
 
           {mine && cats.data && (
             <div className="chips scroll" style={{ marginBottom: 16 }} aria-label="카테고리로 보기">
@@ -78,7 +96,7 @@ export function CalendarPage() {
           {cal.error ? (
             <ErrorBox text={errorText(cal.error)} />
           ) : (
-            <MonthCalendar month={month} days={cal.data?.days ?? []} onPick={(d) => nav(`/u/${enc(handle)}/day/${d}`)} />
+            <MonthCalendar month={month} days={cal.data?.days ?? []} openEmpty={mine} onPick={(d) => nav(`/u/${enc(handle)}/day/${d}`)} />
           )}
 
           <p className="meta month-sum">

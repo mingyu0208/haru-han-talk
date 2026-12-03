@@ -1,17 +1,19 @@
 import { useEffect, useState, type FormEvent, type UIEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import { VISIBILITY_LABEL, type Comment, type DayPhoto, type Page, type Photo, type Profile } from "../api/types";
 import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
+import { PhotoEditForm } from "../components/PhotoEditForm";
 import { Avatar, BackBar, ErrorBox, Loading } from "../components/ui";
-import { formatDay, relativeTime } from "../lib/date";
+import { formatDay, kstToday, relativeTime } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
 
 export function DayPage() {
   const me = useMe();
+  const nav = useNavigate();
   const { handle = "", date = "" } = useParams();
   const mine = handle === me.handle;
   const day = useLoad(() => api.get<{ photos: DayPhoto[] }>(`/users/${enc(handle)}/days/${enc(date)}`), [handle, date]);
@@ -35,15 +37,36 @@ export function DayPage() {
   }
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  // 내 날짜이고 오늘까지면 그날 기록을 바로 올릴 수 있다(날짜는 업로드 화면에서 이날로 맞춰짐)
+  const canAdd = mine && validDate && date <= kstToday();
+  const addTo = `/upload?date=${date}`;
+  const ownerName = mine ? me.display_name : profile.data?.display_name ?? handle;
   return (
     <div className="screen bare">
-      <BackBar>
+      <BackBar right={
+        <>
+          {canAdd && photos.length > 0 && (
+            <Link className="icon-btn" to={addTo} aria-label="이날 사진 더 올리기"><Icon name="plus" size={24} /></Link>
+          )}
+          {/* 이 기록 주인의 프로필(달력)로 */}
+          <Link className="icon-btn" to={mine ? "/" : `/u/${enc(handle)}`} aria-label={`${ownerName}님 프로필`} data-testid="owner-profile">
+            <Avatar name={ownerName} size="sm" />
+          </Link>
+        </>
+      }>
         <p className="lead">{validDate ? formatDay(date) : date}</p>
         {!mine && profile.data && <p className="meta" style={{ margin: 0 }}>{profile.data.display_name}님의 기록</p>}
       </BackBar>
       {day.loading && !day.data && <Loading />}
       {day.error && <ErrorBox text={errorText(day.error)} />}
-      {day.data && !photos.length && <p className="empty">이날 볼 수 있는 기록이 없어요.</p>}
+      {day.data && !photos.length && (
+        canAdd ? (
+          <div className="empty-day">
+            <p className="empty">이날은 아직 기록이 없어요.</p>
+            <Link className="btn pop" to={addTo}><Icon name="plus" size={20} />이날 기록 올리기</Link>
+          </div>
+        ) : <p className="empty">이날 볼 수 있는 기록이 없어요.</p>
+      )}
 
       {photo && (
         <>
@@ -58,7 +81,8 @@ export function DayPage() {
             <div className="dots-nav" aria-hidden="true">{photos.map((p, i) => <i key={p.id} className={i === idx ? "on" : ""} />)}</div>
           )}
           <PhotoInfo key={photo.id} photo={photo} mine={mine} canInteract={canInteract} onChange={(p) => patch(photo.id, p)}
-            onDeleted={() => { setSel(0); day.reload(); }} />
+            onDeleted={() => { setSel(0); day.reload(); }} date={date}
+            onEdited={(d) => (d === date ? day.reload() : nav(`/u/${enc(handle)}/day/${d}`, { replace: true }))} />
           <Comments key={`c-${photo.id}`} photo={photo} mine={mine} canInteract={canInteract} me={me.handle}
             onCount={(n) => patch(photo.id, { comment_count: n })} />
         </>
@@ -67,11 +91,13 @@ export function DayPage() {
   );
 }
 
-function PhotoInfo({ photo, mine, canInteract, onChange, onDeleted }: {
+function PhotoInfo({ photo, mine, canInteract, onChange, onDeleted, date, onEdited }: {
   photo: DayPhoto; mine: boolean; canInteract: boolean; onChange: (p: Partial<DayPhoto>) => void; onDeleted: () => void;
+  date: string; onEdited: (newDate: string) => void;
 }) {
   const [msg, setMsg] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
+  const [editing, setEditing] = useState(false);
   const detail = useLoad(() => (mine ? api.get<Photo>(`/photos/${photo.id}`) : Promise.resolve(null)), [photo.id, mine]);
   const ai = detail.data?.ai;
 
@@ -105,6 +131,15 @@ function PhotoInfo({ photo, mine, canInteract, onChange, onDeleted }: {
     }
   }
 
+  if (editing) {
+    return (
+      <div className="photo-head">
+        <PhotoEditForm photo={photo} date={date} onCancel={() => setEditing(false)}
+          onSaved={(d) => { setEditing(false); onEdited(d); }} />
+      </div>
+    );
+  }
+
   return (
     <div className="photo-head">
       <h1 className="title" data-testid="photo-label">{photo.label ?? "이름 없는 기록"}</h1>
@@ -127,6 +162,7 @@ function PhotoInfo({ photo, mine, canInteract, onChange, onDeleted }: {
         <span className="grow" />
         {mine && (
           <>
+            <button onClick={() => setEditing(true)} className="quiet"><Icon name="pencil" size={18} />수정</button>
             {(photo.hidden || photo.visibility !== "private") && (
               <button onClick={toggleHide} className="quiet">
                 <Icon name={photo.hidden ? "eye" : "eye-off"} size={18} />{photo.hidden ? "다시 보이기" : "숨기기"}
