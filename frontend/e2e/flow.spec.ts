@@ -154,11 +154,25 @@ test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋�
   await owner.page.getByRole("radio", { name: "전체 공개" }).click();
   await owner.page.getByRole("button", { name: "기록하기" }).click();
   await expect(owner.page.getByTestId("photo-label")).toHaveText("한강 러닝");
+  // 같은 날 한 장 더: 피드에는 따로가 아니라 한 칸에 묶여 옆으로 넘긴다
+  await owner.page.getByRole("link", { name: "이날 사진 더 올리기" }).click();
+  await owner.page.getByTestId("file-input").setInputFiles(PHOTO);
+  await owner.page.getByRole("button", { name: "올리기" }).click();
+  await owner.page.getByLabel("이름").fill("국수");
+  await owner.page.getByRole("radio", { name: "전체 공개" }).click();
+  await owner.page.getByRole("button", { name: "기록하기" }).click();
+  await expect(owner.page.getByRole("img", { name: "국수", exact: true })).toBeVisible();
 
   const viewer = await newUser(browser, "e2ev", "구경꾼");
   await viewer.page.getByRole("link", { name: "피드" }).click();
-  const post = viewer.page.getByTestId("feed-post").filter({ hasText: "공개주인" }).first();
-  await expect(post).toBeVisible();
+  // 이전 실행의 같은 이름 계정이 남아 있으므로 이번 계정의 아이디로 고른다
+  const post = viewer.page.getByTestId("feed-post").filter({ has: viewer.page.locator(`a[href="/u/${owner.handle}"]`) });
+  await expect(post).toHaveCount(1);
+  await expect(post.getByTestId("slide-count")).toHaveText("1/2");
+  await post.locator(".slides").evaluate((el) => el.scrollTo({ left: el.clientWidth + 8 }));
+  await expect(post.getByTestId("slide-count")).toHaveText("2/2");
+  await expect(post.locator(".cap")).toHaveText("국수");
+  await post.locator(".slides").evaluate((el) => el.scrollTo({ left: 0 }));
   await post.getByText("한강 러닝").click();
   await expect(viewer.page.getByTestId("photo-label")).toHaveText("한강 러닝");
   await expect(viewer.page.getByText("좋아요와 댓글은 친구만 남길 수 있어요")).toBeVisible();
@@ -170,7 +184,7 @@ test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋�
     const r = await fetch("/api/v1/auth/refresh", { method: "POST", headers: { "X-Requested-With": "XMLHttpRequest" } });
     const { access_token } = await r.json();
     const feed = await (await fetch("/api/v1/feed/public", { headers: { Authorization: `Bearer ${access_token}` } })).json();
-    const id = feed.photos[0].id;
+    const id = feed.posts[0].photos[0].id;
     return (await fetch(`/api/v1/photos/${id}/like`, { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } })).status;
   });
   expect(status).toBe(403);

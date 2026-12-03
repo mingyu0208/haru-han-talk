@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { api, ApiError } from "../api/client";
 import type { FollowRequest, Profile, UserRef } from "../api/types";
 import { Icon } from "../components/Icon";
-import { Avatar, ErrorBox, Section } from "../components/ui";
+import { Avatar, ErrorBox, Section, MeButton } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
@@ -53,7 +53,7 @@ export function FriendsPage() {
   const reqs = requests.data?.requests ?? [];
   return (
     <div className="screen">
-      <div className="bar"><h1 className="display">친구</h1></div>
+      <div className="bar"><h1 className="display grow">친구</h1><MeButton /></div>
       <form onSubmit={search} className="input" role="search">
         <Icon name="search" size={20} />
         <input aria-label="친구 아이디" placeholder="친구 아이디를 정확히 입력" autoCapitalize="none" value={q}

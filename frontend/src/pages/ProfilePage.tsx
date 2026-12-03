@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { ListPhoto, Page, Profile } from "../api/types";
-import { useMe } from "../auth";
+import { useAuth, useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { Avatar, ErrorBox, Loading } from "../components/ui";
 import { shortDay } from "../lib/date";
@@ -79,7 +79,7 @@ function ProfileBar({ handle, mine, profile, reload }: { handle: string; mine: b
   return (
     <>
       <div className="bar">
-        <button className="icon-btn" aria-label="뒤로" onClick={() => nav(-1)}><Icon name="chevron-left" size={26} /></button>
+        {!mine && <button className="icon-btn" aria-label="뒤로" onClick={() => nav(-1)}><Icon name="chevron-left" size={26} /></button>}
         <p className="lead grow handle-title">@{handle}{profile?.is_private && <Icon name="lock" size={14} />}</p>
         {!mine && profile && <button className="icon-btn" aria-label="더보기" aria-expanded={menu} onClick={() => setMenu(!menu)}>⋯</button>}
       </div>
@@ -132,7 +132,10 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
       {p.bio && <p className="bio" data-testid="profile-bio">{p.bio}</p>}
       <div className="row profile-actions">
         {mine ? (
-          <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
+          <>
+            <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
+            <LogoutButton />
+          </>
         ) : rel === "none" ? (
           <button className="pill grow" onClick={follow}>팔로우 요청</button>
         ) : (
@@ -141,6 +144,17 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
       </div>
       {msg && <p className="notice" role="status">{msg}</p>}
     </section>
+  );
+}
+
+function LogoutButton() {
+  const { logout } = useAuth();
+  const [ask, setAsk] = useState(false);
+  // 실수로 누르는 것을 막으려고 한 번 더 묻는다(브라우저 확인창 대신 버튼 문구로)
+  return ask ? (
+    <button className="pill warn grow" onClick={() => logout()}>정말 로그아웃</button>
+  ) : (
+    <button className="pill soft grow" onClick={() => setAsk(true)}>로그아웃</button>
   );
 }
 

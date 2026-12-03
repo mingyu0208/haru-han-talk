@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { Notification, Page, Photo } from "../api/types";
 import { useMe } from "../auth";
-import { Avatar, ErrorBox, Loading } from "../components/ui";
+import { Avatar, ErrorBox, Loading, MeButton } from "../components/ui";
 import { relativeTime } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
@@ -54,6 +54,7 @@ export function NotificationsPage() {
       <div className="bar">
         <h1 className="display grow">알림</h1>
         {list.some((n) => !n.read) && <button className="link" onClick={readAll}>모두 읽음</button>}
+        <MeButton />
       </div>
       {first.loading && <Loading />}
       {first.error && <ErrorBox text={errorText(first.error)} />}
