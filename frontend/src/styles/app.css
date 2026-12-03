@@ -350,3 +350,41 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .cam-fail .sub { font-weight: 400; color: rgba(255, 255, 255, 0.7); font-size: 14px; margin-bottom: 14px; }
 .cam-fail .btn { text-decoration: none; display: flex; align-items: center; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { .shutter, .shutter i { transition: none; } }
+
+/* ---------- 연속 기록(🔥) ---------- */
+.streak-badge-wrap { padding: 0 20px; position: relative; }
+.streak-badge { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 6px 14px 6px 10px; font-weight: 800; font-size: 15px; background: #fff1e6; color: #c2410c; }
+.streak-badge.idle { background: var(--hair); color: var(--ink-2); }
+.streak-badge.idle .flame { filter: grayscale(1); opacity: .6; }
+.streak-pop { margin-top: 8px; padding: 14px 16px; border-radius: var(--tile); background: var(--white); box-shadow: 0 6px 24px rgba(14, 42, 48, .08); }
+.streak-pop p { margin: 0 0 10px; }
+.streak-pop .sub { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+
+.streak-week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+.streak-week li { display: grid; gap: 4px; justify-items: center; }
+.streak-week small { font-size: 12px; color: var(--ink-2); font-weight: 700; }
+.streak-week span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 800; border: 2px solid var(--hair); color: var(--ink-3); }
+.streak-week .sw-done span { background: #ff8a3d; border-color: #ff8a3d; color: #fff; }
+.streak-week .sw-frozen span { background: #e0f2fe; border-color: #bae6fd; }
+.streak-week .sw-today span { border-color: #ff8a3d; color: #ff8a3d; }
+.streak-week .pop span { animation: sw-pop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes sw-pop { 0% { transform: scale(.3); } 100% { transform: scale(1); } }
+
+.streak-screen { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px 24px calc(32px + env(safe-area-inset-bottom)); text-align: center; background: radial-gradient(circle at 50% 30%, #fff4e8 0%, var(--paper) 60%); overflow: hidden; position: relative; }
+.streak-screen .streak-week { width: 100%; max-width: 340px; margin: 22px 0 34px; }
+.big-flame { font-size: 96px; line-height: 1; filter: grayscale(1); opacity: .5; animation: flame-in .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.big-flame.lit { filter: none; opacity: 1; animation: flame-in .5s cubic-bezier(.3, 1.6, .5, 1) both, flame-flicker 1.6s ease-in-out .6s infinite; }
+@keyframes flame-in { from { transform: scale(.2); opacity: 0; } to { transform: scale(1); } }
+@keyframes flame-flicker { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.06) rotate(-2deg); } }
+.roll { height: 84px; overflow: hidden; font-size: 76px; font-weight: 900; line-height: 84px; color: #f97316; font-variant-numeric: tabular-nums; }
+.roll-track { display: flex; flex-direction: column; transition: transform .6s cubic-bezier(.3, 1.5, .5, 1); }
+.roll-track.rolled { transform: translateY(-84px); }
+.streak-unit { margin: 0; font-weight: 800; color: var(--ink-2); }
+.streak-headline { margin: 14px 0 0; font-size: 22px; }
+.streak-screen .btn.wide { max-width: 340px; }
+.confetti i { position: absolute; top: -12px; left: calc(var(--i) * 5%); width: 8px; height: 14px; border-radius: 2px; background: hsl(calc(var(--i) * 47deg) 90% 60%); animation: confetti 2.2s ease-in calc(var(--i) * 40ms) both; }
+@keyframes confetti { to { transform: translateY(105dvh) rotate(calc(var(--i) * 97deg)); } }
+.streak-screen.calm *, .streak-screen.calm *::before { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .big-flame, .roll-track, .streak-week .pop span, .confetti i { animation: none !important; transition: none !important; }
+}

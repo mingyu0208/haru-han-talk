@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import { VISIBILITY_LABEL, type AiStatus, type Category, type Photo, type UploadedPhoto, type Visibility } from "../api/types";
+import { VISIBILITY_LABEL, type AiStatus, type Category, type Photo, type Streak, type UploadedPhoto, type Visibility } from "../api/types";
 import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { ErrorBox } from "../components/ui";
@@ -49,6 +49,8 @@ export function UploadPage() {
   const [busy, setBusy] = useState(false);
   const cats = useLoad(() => api.get<{ categories: Category[] }>("/me/categories"), []);
   const uncategorized = cats.data?.categories.find((c) => c.is_system)?.id;
+  // 올리기 전 오늘 기록 여부. 이번 올리기로 '그날 첫 기록'이 되면 마지막에 축하 화면을 띄운다
+  const before = useLoad(() => api.get<Streak>("/me/streak"), []);
 
   // 미리보기 URL(blob:)은 화면을 떠날 때 해제
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
@@ -155,12 +157,21 @@ export function UploadPage() {
       setDrafts(rest);
       const nextIdx = rest.findIndex((x) => !x.done);
       if (nextIdx >= 0) setCur(nextIdx);
-      else nav(`/u/${encodeURIComponent(me.handle)}/day/${d.date}`, { replace: true });
+      else await finish(d.date);
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function finish(date: string) {
+    if (before.data && !before.data.today_done) {
+      const after = await api.get<Streak>("/me/streak").catch(() => null);
+      // 올리기 화면 자리를 축하 화면으로 바꿔치기 → [확인](뒤로 가기)이 올리기 전 화면으로 간다
+      if (after?.today_done) return nav("/streak", { replace: true, state: { streak: after } });
+    }
+    nav(`/u/${encodeURIComponent(me.handle)}/day/${date}`, { replace: true });
   }
 
   async function close() {

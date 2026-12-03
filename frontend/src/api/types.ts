@@ -104,3 +104,14 @@ export const VISIBILITY_LABEL: Record<Visibility, string> = {
   followers: "친구 공개",
   private: "나만 보기",
 };
+
+export type StreakDay = "done" | "frozen" | "missed" | "today" | "future";
+
+/** GET /me/streak */
+export type Streak = {
+  current: number;
+  best: number;
+  today_done: boolean;
+  freeze_used_this_week: boolean;
+  week: StreakDay[];
+};

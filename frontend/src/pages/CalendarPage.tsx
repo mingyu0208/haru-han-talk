@@ -6,6 +6,7 @@ import { useMe } from "../auth";
 import { DatePicker } from "../components/DatePicker";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
+import { StreakBadge } from "../components/StreakBadge";
 import { ErrorBox, MeButton } from "../components/ui";
 import { addMonths, kstToday, monthOf } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
@@ -18,6 +19,7 @@ export function CalendarPage() {
   return (
     <div className="screen">
       <MyHeader />
+      <StreakBadge />
       <CalendarView handle={me.handle} mine />
     </div>
   );

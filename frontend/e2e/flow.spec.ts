@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { kstToday, newUser, PHOTO } from "./helpers";
+import { kstToday, newUser, passStreak, PHOTO } from "./helpers";
 
 const XSS = `<script>alert("xss")</script><img src=x onerror="alert('xss2')">`;
 
@@ -19,7 +19,8 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   await a.page.getByRole("radio", { name: "친구 공개" }).click();
   await a.page.getByRole("button", { name: "기록하기" }).click();
 
-  // 게시 후 그날 상세로 이동
+  // 그날 첫 기록 → 축하 화면 → 확인 후 그날 상세
+  await passStreak(a.page, a.handle);
   await expect(a.page.getByTestId("photo-label")).toHaveText("치즈버거");
   await expect(a.page.getByTestId("visibility")).toHaveText("친구 공개");
 
@@ -155,6 +156,7 @@ test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋�
   await owner.page.getByLabel("이름").fill("한강 러닝");
   await owner.page.getByRole("radio", { name: "전체 공개" }).click();
   await owner.page.getByRole("button", { name: "기록하기" }).click();
+  await passStreak(owner.page, owner.handle);
   await expect(owner.page.getByTestId("photo-label")).toHaveText("한강 러닝");
   // 같은 날 한 장 더: 피드에는 따로가 아니라 한 칸에 묶여 옆으로 넘긴다
   await owner.page.getByRole("link", { name: "이날 사진 더 올리기" }).click();
