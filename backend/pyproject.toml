@@ -20,6 +20,7 @@ dependencies = [
     "python-multipart>=0.0.34",
     "httpx>=0.29.0",
     "imageio-ffmpeg==0.8.2",
+    "pywebpush>=2.5.0",
 ]
 
 [dependency-groups]
