@@ -28,6 +28,7 @@ erDiagram
         text password_hash "argon2id"
         timestamptz created_at
         boolean reminders_enabled "저녁 기록 알림(기본 켜짐)"
+        varchar recap_seen_month "모아보기 새 달 카드를 본 달 YYYY-MM(앞으로만 감)"
         timestamptz deleted_at "탈퇴(소프트 삭제)"
     }
     push_subscriptions {

@@ -66,7 +66,9 @@ export function RecapPage() {
   }, [go]);
 
   const downAt = useRef(0);
-  function onDown() {
+  function onDown(e: PointerEvent<HTMLDivElement>) {
+    // 누른 채 화면 밖으로 나가 떼도 pointerup을 받아 멈춤이 풀리게
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     downAt.current = Date.now();
     setPaused(true);
   }
