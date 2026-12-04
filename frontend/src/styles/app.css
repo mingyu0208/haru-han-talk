@@ -492,3 +492,21 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .danger-zone { margin-top: 28px; padding-top: 16px; border-top: 1px solid #e3ecea; }
 .btn.danger { background: #c94a4a; color: #fff; }
 .btn.danger-ghost { background: transparent; color: #c94a4a; border: 1.5px solid #e2b3b3; }
+
+/* 친구 메신저 */
+.chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chat-row { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: var(--white); color: inherit; text-decoration: none; }
+.chat-row-text { display: flex; flex-direction: column; min-width: 0; }
+.chat-row-text .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.chat-row-side .badge { position: static; }
+.chat-room { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 12px; }
+.chat-msgs { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 12px; }
+.bubble { max-width: 78%; padding: 9px 13px; border-radius: 18px; font-size: 15px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px; }
+.bubble.mine { align-self: flex-end; background: var(--pop); color: #fff; border-bottom-right-radius: 6px; }
+.bubble.theirs { align-self: flex-start; background: var(--white); border-bottom-left-radius: 6px; box-shadow: 0 2px 8px rgba(14, 42, 48, .06); }
+.bubble img { display: block; max-width: 220px; max-height: 260px; border-radius: 12px; object-fit: cover; }
+.bubble .read { font-size: 11px; opacity: .85; align-self: flex-end; }
+.chat-input { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 8px 0 max(8px, env(safe-area-inset-bottom)); background: var(--bg, #f6faf9); }
+.chat-input input[aria-label="메시지"] { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 999px; border: 1.5px solid #dbe7e4; font: inherit; }
+.chat-input label.icon-btn { cursor: pointer; }

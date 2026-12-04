@@ -4,6 +4,8 @@ import { Splash } from "./components/Splash";
 import { TabBar } from "./components/TabBar";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CameraPage } from "./pages/CameraPage";
+import { ChatRoomPage } from "./pages/ChatRoomPage";
+import { ChatsPage } from "./pages/ChatsPage";
 import { DayPage } from "./pages/DayPage";
 import { DayStoryPage } from "./pages/DayStoryPage";
 import { FeedPage } from "./pages/FeedPage";
@@ -61,6 +63,7 @@ export function App() {
               <Route path="/u/:handle" element={<OtherProfile />} />
               <Route path="/feed" element={<FeedPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/chats" element={<ChatsPage />} />
             </Route>
             <Route path="/u/:handle/day/:date" element={<DayPage />} />
             <Route path="/u/:handle/story/:date" element={<DayStoryPage />} />
@@ -69,6 +72,7 @@ export function App() {
             <Route path="/streak" element={<StreakPage />} />
             <Route path="/stories" element={<StoriesPage />} />
             <Route path="/friends" element={<FriendsPage />} />
+            <Route path="/chats/:handle" element={<ChatRoomPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/admin/u/:handle" element={<AdminUserPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />

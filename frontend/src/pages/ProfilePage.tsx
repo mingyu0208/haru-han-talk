@@ -166,6 +166,11 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
             {me.is_admin && <Link className="pill soft" to="/admin">관리</Link>}
             <LogoutButton />
           </>
+        ) : rel === "accepted" && p.relation.follows_me === "accepted" ? (
+          <>
+            <span className="pill soft grow">{RELATION[rel]}</span>
+            <Link className="pill" to={`/chats/${enc(p.handle)}`}>메시지</Link>
+          </>
         ) : rel === "none" ? (
           <button className="pill grow" onClick={follow}>팔로우 요청</button>
         ) : (

@@ -265,6 +265,26 @@ class StoryView(Base):
     seen_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ChatMessage(Base):
+    """친구 메신저 한 줄. 글(body) 또는 사진(photo_key) 중 하나는 꼭 있다."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    sender_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    recipient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    body: Mapped[str | None] = mapped_column(String(1000))
+    photo_key: Mapped[str | None] = mapped_column(String(64))
+    thumb_key: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AdminAudit(Base):
     """관리자 열람 기록. 아이디를 글자로도 남겨 탈퇴 뒤에도 남는다."""
 

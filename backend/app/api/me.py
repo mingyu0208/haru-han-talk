@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, StrictBool, field_validator
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.api.admin import is_admin
@@ -19,7 +19,7 @@ from app.auth.passwords import verify_password
 from app.authz import blocked_between
 from app.core.errors import AppError
 from app.core.time import kst_today
-from app.models import Block, Friendship, Notification, Photo, User
+from app.models import Block, ChatMessage, Friendship, Notification, Photo, User
 from app.notify import notify
 from app.streak import compute_streak, published_days
 
@@ -156,6 +156,13 @@ def withdraw(
     keys = [me.avatar_key] if me.avatar_key else []
     for p in db.execute(
         select(Photo.storage_key, Photo.thumb_key, Photo.video_key).where(Photo.owner_id == me.id)
+    ):
+        keys += [k for k in p if k]
+    # 메신저 사진: 내가 보낸 것도 받은 것도(대화가 통째로 사라지므로)
+    for p in db.execute(
+        select(ChatMessage.photo_key, ChatMessage.thumb_key).where(
+            or_(ChatMessage.sender_id == me.id, ChatMessage.recipient_id == me.id)
+        )
     ):
         keys += [k for k in p if k]
     db.delete(me)
