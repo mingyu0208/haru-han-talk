@@ -2,14 +2,13 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { CalendarDay, Category } from "../api/types";
-import { useAuth, useMe } from "../auth";
+import { useMe } from "../auth";
 import { DatePicker } from "../components/DatePicker";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { StreakBadge } from "../components/StreakBadge";
 import { ErrorBox, MeButton } from "../components/ui";
 import { addMonths, kstToday, monthOf } from "../lib/date";
-import { recapCardMonth, saveSeen } from "../lib/recap";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
@@ -21,9 +20,17 @@ export function CalendarPage() {
     <div className="screen">
       <MyHeader />
       <StreakBadge />
-      <RecapCard />
       <CalendarView handle={me.handle} mine />
+      <UploadFab />
     </div>
+  );
+}
+
+/** 달력 오른쪽 아래 떠 있는 + : 휴대폰(터치 화면)은 앱 카메라로, 컴퓨터는 바로 앨범 올리기로 */
+export function UploadFab() {
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return (
+    <Link to={touch ? "/camera" : "/upload"} className="fab" aria-label="사진 올리기"><Icon name="plus" size={28} /></Link>
   );
 }
 
@@ -54,11 +61,6 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
           </button>
         </h1>
         <div className="nav">
-          {mine && total > 0 && (
-            <button className="recap-btn" aria-label={`${m}월 모아보기`} onClick={() => nav(`/recap/${month}`)}>
-              <Icon name="play" size={16} />모아보기
-            </button>
-          )}
           {month !== monthOf(kstToday()) && (
             <button className="today-btn" onClick={() => { setPicking(false); setMonth(monthOf(kstToday())); }}>오늘</button>
           )}
@@ -94,38 +96,12 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
       <p className="meta month-sum">
         {cal.data && (total
           ? `이번 달 ${total}장을 기록했어요. 사진을 누르면 그날로 가요.`
-          : mine ? "아직 이번 달 기록이 없어요. 아래 + 로 첫 장을 올려 보세요." : "이번 달에 볼 수 있는 기록이 없어요.")}
+          : mine ? "아직 이번 달 기록이 없어요. 오른쪽 아래 + 로 첫 장을 올려 보세요." : "이번 달에 볼 수 있는 기록이 없어요.")}
       </p>
       {!mine && (
         <p className="note"><Icon name="lock" size={14} />{ownerName ?? handle}님이 나만 보기로 둔 기록은 보이지 않아요</p>
       )}
     </>
-  );
-}
-
-/** 새 달 첫 7일: 지난달 기록이 있으면 "모아보기가 준비됐어요". 보거나 닫으면 그달은 다시 안 뜬다. */
-function RecapCard() {
-  const me = useMe();
-  const { setMe } = useAuth();
-  const handle = me.handle;
-  const month = recapCardMonth(kstToday(), me.recap_seen_month);
-  const cal = useLoad(
-    () => (month ? api.get<{ days: CalendarDay[] }>(`/users/${enc(handle)}/calendar?month=${month}`) : Promise.resolve(null)),
-    [handle, month],
-  );
-  if (!month || !cal.data?.days.length) return null;
-  const cover = cal.data.days[cal.data.days.length - 1].cover_thumb_url;
-  return (
-    <div className="recap-card" data-testid="recap-card">
-      <Link className="recap-card-link" to={`/recap/${month}`}>
-        <img src={cover} alt="" />
-        <span className="grow"><b>{Number(month.slice(5))}월 모아보기</b>가 준비됐어요</span>
-        <Icon name="play" size={20} />
-      </Link>
-      <button className="icon-btn" aria-label="모아보기 카드 닫기" onClick={() => void saveSeen(month, setMe)}>
-        <Icon name="x" size={18} />
-      </button>
-    </div>
   );
 }
 

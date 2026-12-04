@@ -1,7 +1,4 @@
-// 월말 모아보기: 화면 가득 한 장씩 자동으로 넘기는 진행 규칙.
-import { api } from "../api/client";
-import type { Me } from "../api/types";
-import { addMonths, kstToday, monthOf } from "./date";
+// 화면 가득 한 장씩 자동으로 넘기는 진행 규칙(스토리·피드 공용).
 
 export const PHOTO_MS = 2500;
 export const VIDEO_MAX_MS = 4000;
@@ -23,24 +20,4 @@ export function tapSide(x: number, width: number): "prev" | "next" | "none" {
   if (x < width / 3) return "prev";
   if (x > (width * 2) / 3) return "next";
   return "none";
-}
-
-/**
- * 새 달 1~7일이면 아직 안 본 지난달(YYYY-MM). seenMonth는 계정에 저장된 '마지막으로 본 달'
- * (브라우저 저장소는 보안 규칙상 쓰지 않는다). 기록이 있는지는 화면이 따로 확인한다.
- */
-export function recapCardMonth(today: string, seenMonth: string | null): string | null {
-  if (Number(today.slice(8, 10)) > 7) return null;
-  const prev = addMonths(today.slice(0, 7), -1);
-  return seenMonth !== null && prev <= seenMonth ? null : prev;
-}
-
-/** 모아보기 카드를 본 달로 기록(다 지난 달만). 계정에 저장돼 다른 기기에서도 다시 안 뜬다. */
-export async function saveSeen(month: string, setMe: (me: Me) => void): Promise<void> {
-  if (month >= monthOf(kstToday())) return;
-  try {
-    setMe(await api.patch<Me>("/me", { recap_seen_month: month }));
-  } catch {
-    /* 저장에 실패해도 카드가 한 번 더 뜰 뿐이다 */
-  }
 }
