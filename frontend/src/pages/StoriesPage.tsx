@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import type { Stories, StoryEntry, StoryScope } from "../api/types";
+import type { Stories, StoryEntry } from "../api/types";
 import { StoryPlayer } from "../components/StoryPlayer";
 import { Avatar, ErrorBox, Loading } from "../components/ui";
 import { relativeTime } from "../lib/date";
@@ -12,16 +12,16 @@ import { reducedMotion } from "../lib/streak";
 const enc = encodeURIComponent;
 
 /**
- * 피드 스토리: 최근 24시간 기록을 한 사람씩 화면 가득 넘겨 본다.
- * 한 사람을 다 보면 다음 사람으로, 옆으로 쓸면 다음·이전 사람, 마지막 사람 뒤에는 피드로.
+ * 친구 스토리(달력 위 줄): 최근 24시간 기록을 한 사람씩 화면 가득 넘겨 본다.
+ * 한 사람을 다 보면 다음 사람으로, 옆으로 쓸면 다음·이전 사람, 마지막 사람 뒤에는 달력으로.
  */
 export function StoriesPage() {
   const [params] = useSearchParams();
-  const scope: StoryScope = params.get("scope") === "following" ? "following" : "all";
   const start = params.get("start") ?? "";
   const nav = useNavigate();
   const loc = useLocation();
-  const data = useLoad(() => api.get<Stories>(`/feed/stories?scope=${scope}`), [scope]);
+  // 달력 위 줄과 같은 범위: 팔로우한 사람만
+  const data = useLoad(() => api.get<Stories>("/feed/stories?scope=following"), []);
   const people = data.data?.people ?? [];
   const [picked, setPicked] = useState<number | null>(null);
   const at = picked ?? Math.max(0, people.findIndex((p) => p.handle === start));
@@ -29,8 +29,8 @@ export function StoriesPage() {
   const pending = useRef<Promise<unknown>[]>([]);
 
   async function close() {
-    await Promise.allSettled(pending.current); // '봤음'이 저장된 뒤에 피드를 다시 읽도록
-    if (loc.key === "default") nav(`/feed${scope === "following" ? "?scope=following" : ""}`, { replace: true });
+    await Promise.allSettled(pending.current); // '봤음'이 저장된 뒤에 달력의 스토리 줄을 다시 읽도록
+    if (loc.key === "default") nav("/", { replace: true });
     else nav(-1);
   }
   function move(dir: 1 | -1) {
@@ -52,7 +52,7 @@ export function StoriesPage() {
       {data.data && !person && (
         <div className="recap-end">
           <p className="recap-big">새 기록이 없어요</p>
-          <button className="btn pop wide" onClick={() => void close()}>피드로</button>
+          <button className="btn pop wide" onClick={() => void close()}>달력으로</button>
         </div>
       )}
       {person && (

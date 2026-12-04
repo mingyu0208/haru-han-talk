@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { api } from "../api/client";
-import type { FeedPost, Page, Stories, StoryScope } from "../api/types";
+import type { FeedPost, Page } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Avatar, ErrorBox, Loading, MeButton } from "../components/ui";
 import { shortDay } from "../lib/date";
@@ -26,7 +26,6 @@ export function FeedPage() {
   return (
     <div className="screen">
       <div className="bar"><h1 className="display grow">피드</h1><MeButton /></div>
-      <StoryRow />
       <p className="meta" style={{ marginBottom: 20 }}>모두에게 공개된 기록이에요.</p>
       {first.loading && <Loading />}
       {first.error && <ErrorBox text={errorText(first.error)} />}
@@ -34,46 +33,6 @@ export function FeedPage() {
       {posts.map((p) => <Post key={`${p.owner.handle}/${p.taken_date}`} p={p} />)}
       {next && <button className="link" onClick={more}>더 보기</button>}
     </div>
-  );
-}
-
-/** 최근 24시간 동안 올린 사람들(안 본 사람 먼저). 누르면 스토리로 넘겨 본다 */
-function StoryRow() {
-  const [params, setParams] = useSearchParams();
-  const scope: StoryScope = params.get("scope") === "following" ? "following" : "all";
-  const data = useLoad(() => api.get<Stories>(`/feed/stories?scope=${scope}`), [scope]);
-  const people = data.data?.people ?? [];
-  function pick(s: StoryScope) {
-    setParams(s === "following" ? { scope: s } : {}, { replace: true });
-  }
-  return (
-    <section className="stories" aria-label="스토리">
-      <div className="segment small" role="radiogroup" aria-label="스토리 범위">
-        {(["all", "following"] as const).map((s) => (
-          <button key={s} role="radio" aria-checked={scope === s} className={scope === s ? "on" : ""} onClick={() => pick(s)}>
-            {s === "all" ? "전체" : "팔로우만"}
-          </button>
-        ))}
-      </div>
-      {data.error && <ErrorBox text={errorText(data.error)} />}
-      {data.data && !people.length && (
-        <p className="meta story-empty">
-          {scope === "following" ? "팔로우한 사람의 새 기록이 없어요" : "최근 24시간 동안 새 기록이 없어요"}
-        </p>
-      )}
-      {people.length > 0 && (
-        <div className="story-row" data-testid="story-row">
-          {people.map((p) => (
-            <Link key={p.handle} to={`/stories?scope=${scope}&start=${enc(p.handle)}`} data-testid={`story-${p.handle}`}
-              className={p.seen ? "story-dot seen" : "story-dot"}
-              aria-label={`${p.display_name}님 스토리${p.seen ? ", 봤음" : ""}`}>
-              <span className="story-ring"><Avatar name={p.display_name} url={p.avatar_url} /></span>
-              <span className="story-name">{p.display_name}</span>
-            </Link>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 

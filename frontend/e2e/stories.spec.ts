@@ -32,7 +32,7 @@ async function befriend(follower: { page: Page }, owner: { page: Page; handle: s
   await expect(owner.page.getByTestId("request").filter({ hasText: followerHandle })).toHaveCount(0);
 }
 
-test("피드 스토리: 동그라미 → 넘겨 보기 → 다음 사람으로 이어짐 → 끝나면 피드, 둘 다 봤음", async ({ browser }) => {
+test("달력 위 친구 스토리: 동그라미 → 넘겨 보기 → 다음 사람 → 끝나면 달력, 둘 다 봤음", async ({ browser }) => {
   const a = await newUser(browser, "e2est", "스토리에이");
   await postPublic(a.page, "아침");
   const b = await newUser(browser, "e2est", "스토리비");
@@ -41,9 +41,9 @@ test("피드 스토리: 동그라미 → 넘겨 보기 → 다음 사람으로 �
   await befriend(c, a, c.handle);
   await befriend(c, b, c.handle);
 
-  // [팔로우만]: 팔로우한 두 사람만, 최근 올린 사람(B) 먼저
-  await c.page.goto("/feed?scope=following");
-  await expect(c.page.getByRole("radio", { name: "팔로우만" })).toHaveAttribute("aria-checked", "true");
+  // 달력 위 줄: 팔로우한 두 사람만, 최근 올린 사람(B) 먼저
+  await c.page.goto("/");
+  await expect(c.page.getByTestId(`story-${a.handle}`)).toBeVisible();
   expect(await rowOrder(c.page)).toEqual([b.handle, a.handle]);
 
   await c.page.getByTestId(`story-${b.handle}`).click();
@@ -58,21 +58,20 @@ test("피드 스토리: 동그라미 → 넘겨 보기 → 다음 사람으로 �
   await stage.click({ position: { x: box.width - 20, y: box.height / 2 } });
   await expect(c.page.getByTestId("story-owner")).toHaveText("스토리에이");
   await stage.click({ position: { x: box.width - 20, y: box.height / 2 } });
-  await expect(c.page).toHaveURL(/\/feed\?scope=following/);
+  await expect(c.page).toHaveURL(/\/$/);
   await expect(c.page.getByTestId(`story-${b.handle}`)).toHaveAttribute("aria-label", /봤음/);
   await expect(c.page.getByTestId(`story-${a.handle}`)).toHaveAttribute("aria-label", /봤음/);
   expect(c.problems).toEqual([]);
 });
 
-test("옆으로 쓸면 다음 사람, [팔로우만]은 팔로우한 사람만", async ({ browser }) => {
+// 가입은 IP당 시간당 5회(파일마다 초기화) → 이 파일은 가입 5번까지
+test("옆으로 쓸면 다음 사람(마지막이면 달력으로), 팔로우가 없으면 스토리 줄이 없다", async ({ browser }) => {
   const a = await newUser(browser, "e2est", "쓸기에이");
   await postPublic(a.page, "저녁");
   const c = await newUser(browser, "e2est", "쓸기구경");
-  await c.page.goto("/feed");
-  await expect(c.page.getByTestId(`story-${a.handle}`)).toBeVisible();
-  const order = await rowOrder(c.page);
-  const after = order[order.indexOf(a.handle) + 1];
-
+  await expect(c.page.getByTestId("story-row")).toHaveCount(0);
+  await befriend(c, a, c.handle);
+  await c.page.goto("/");
   await c.page.getByTestId(`story-${a.handle}`).click();
   await expect(c.page.getByTestId("story-owner")).toHaveText("쓸기에이");
   const box = (await c.page.getByTestId("story-stage").boundingBox())!;
@@ -81,12 +80,6 @@ test("옆으로 쓸면 다음 사람, [팔로우만]은 팔로우한 사람만",
   await c.page.mouse.down();
   await c.page.mouse.move(box.x + box.width * 0.7 - 140, y, { steps: 6 });
   await c.page.mouse.up();
-  if (after) await expect(c.page.getByTestId("story-owner-handle")).toHaveText(after);
-  else await expect(c.page).toHaveURL(/\/feed/);
-
-  await c.page.goto("/feed");
-  await c.page.getByRole("radio", { name: "팔로우만" }).click();
-  await expect(c.page).toHaveURL(/scope=following/);
-  await expect(c.page.getByText("팔로우한 사람의 새 기록이 없어요")).toBeVisible();
+  await expect(c.page).toHaveURL(/\/$/);
   expect(c.problems).toEqual([]);
 });

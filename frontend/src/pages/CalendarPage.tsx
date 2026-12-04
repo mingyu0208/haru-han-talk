@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import type { CalendarDay, Category } from "../api/types";
+import type { CalendarDay, Category, Stories } from "../api/types";
 import { useMe } from "../auth";
 import { DatePicker } from "../components/DatePicker";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { StreakBadge } from "../components/StreakBadge";
-import { ErrorBox, MeButton } from "../components/ui";
+import { Avatar, ErrorBox, MeButton } from "../components/ui";
 import { addMonths, kstToday, monthOf } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
@@ -20,9 +20,31 @@ export function CalendarPage() {
     <div className="screen">
       <MyHeader />
       <StreakBadge />
+      <FriendStories />
       <CalendarView handle={me.handle} mine />
       <UploadFab />
     </div>
+  );
+}
+
+/** 달력 위: 팔로우한 사람들의 최근 24시간 기록(안 본 사람 먼저). 없으면 줄을 숨긴다. 누르면 스토리 */
+function FriendStories() {
+  const data = useLoad(() => api.get<Stories>("/feed/stories?scope=following"), []);
+  const people = data.data?.people ?? [];
+  if (!people.length) return null;
+  return (
+    <section className="stories" aria-label="친구 스토리">
+      <div className="story-row" data-testid="story-row">
+        {people.map((p) => (
+          <Link key={p.handle} to={`/stories?start=${enc(p.handle)}`} data-testid={`story-${p.handle}`}
+            className={p.seen ? "story-dot seen" : "story-dot"}
+            aria-label={`${p.display_name}님 스토리${p.seen ? ", 봤음" : ""}`}>
+            <span className="story-ring"><Avatar name={p.display_name} url={p.avatar_url} /></span>
+            <span className="story-name">{p.display_name}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -90,12 +112,14 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
       {cal.error ? (
         <ErrorBox text={errorText(cal.error)} />
       ) : (
-        <MonthCalendar month={month} days={cal.data?.days ?? []} openEmpty={mine} onPick={(d) => nav(`/u/${enc(handle)}/day/${d}`)} />
+        // 기록한 날은 그날 사진을 스토리처럼, 빈 날(내 달력)은 그날 화면으로(그날로 올리기)
+        <MonthCalendar month={month} days={cal.data?.days ?? []} openEmpty={mine}
+          onPick={(d) => nav(`/u/${enc(handle)}/${cal.data?.days.some((x) => x.date === d) ? "story" : "day"}/${d}`)} />
       )}
 
       <p className="meta month-sum">
         {cal.data && (total
-          ? `이번 달 ${total}장을 기록했어요. 사진을 누르면 그날로 가요.`
+          ? `이번 달 ${total}장을 기록했어요. 사진을 누르면 그날 기록이 넘어가요.`
           : mine ? "아직 이번 달 기록이 없어요. 오른쪽 아래 + 로 첫 장을 올려 보세요." : "이번 달에 볼 수 있는 기록이 없어요.")}
       </p>
       {!mine && (

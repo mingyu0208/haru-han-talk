@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { newUser } from "./helpers";
+import { kstToday, newUser, PHOTO } from "./helpers";
 
 test("탭은 아이콘만, 올리기는 달력에, 모아보기는 없다", async ({ browser }) => {
   const u = await newUser(browser, "e2enav", "탭확인");
@@ -23,5 +23,29 @@ test("탭은 아이콘만, 올리기는 달력에, 모아보기는 없다", asyn
   await expect(page.getByText("모아보기")).toHaveCount(0);
   await page.getByRole("link", { name: "사진 올리기" }).click();
   await expect(page).toHaveURL(/\/(camera|upload)$/); // 휴대폰은 카메라, 컴퓨터는 올리기
+  expect(u.problems).toEqual([]);
+});
+
+test("기록한 날 칸 → 스토리 → 그날 기록 보기, 빈 날 칸은 그날 화면으로", async ({ browser }) => {
+  const u = await newUser(browser, "e2enav", "날스토리");
+  const today = kstToday();
+  // 빈 날: 그날 화면(그날로 올리기)
+  await u.page.locator(`[data-date="${today}"]`).click();
+  await expect(u.page).toHaveURL(new RegExp(`/day/${today}$`));
+
+  await u.page.goto("/upload");
+  await u.page.getByTestId("file-input").setInputFiles(PHOTO);
+  await u.page.getByRole("button", { name: "올리기" }).click();
+  await u.page.getByLabel("이름").fill("아침 산책");
+  await u.page.getByRole("button", { name: "기록하기" }).click();
+  await expect(u.page).toHaveURL(/(\/streak|\/day\/)/);
+
+  await u.page.goto("/");
+  await u.page.locator(`[data-date="${today}"]`).click();
+  await expect(u.page).toHaveURL(new RegExp(`/u/${u.handle}/story/${today}$`));
+  await expect(u.page.getByTestId("day-story-stage")).toBeVisible();
+  await expect(u.page.getByText("아침 산책")).toBeVisible();
+  await u.page.getByRole("link", { name: "그날 기록 보기" }).click();
+  await expect(u.page).toHaveURL(new RegExp(`/day/${today}$`));
   expect(u.problems).toEqual([]);
 });

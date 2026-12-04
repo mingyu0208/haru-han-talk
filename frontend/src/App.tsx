@@ -5,6 +5,7 @@ import { TabBar } from "./components/TabBar";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CameraPage } from "./pages/CameraPage";
 import { DayPage } from "./pages/DayPage";
+import { DayStoryPage } from "./pages/DayStoryPage";
 import { FeedPage } from "./pages/FeedPage";
 import { FriendsPage } from "./pages/FriendsPage";
 import { Login } from "./pages/Login";
@@ -63,6 +64,7 @@ export function App() {
               <Route path="/notifications" element={<NotificationsPage />} />
             </Route>
             <Route path="/u/:handle/day/:date" element={<DayPage />} />
+            <Route path="/u/:handle/story/:date" element={<DayStoryPage />} />
             <Route path="/upload" element={<UploadPage />} />
             <Route path="/camera" element={<CameraPage />} />
             <Route path="/streak" element={<StreakPage />} />
