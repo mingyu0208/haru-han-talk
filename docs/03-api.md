@@ -211,6 +211,8 @@
 | 메서드 | 경로 | 설명 | 권한 |
 |---|---|---|---|
 | GET | `/feed/public?cursor=` | 전체 공개 피드 (차단 관계 제외) | 🔒 |
+| GET | `/feed/stories?scope=all\|following` | 스토리: 최근 24시간 게시, 사람 50명·사람당 최근 20개(오래된→최근), 안 본 사람 먼저. all=전체 공개, following=수락된 팔로우 대상(친구 공개 포함) | 🔒 `visible_photos` 그대로 |
+| POST | `/feed/stories/seen` `{handle, until}` | 그 사람 스토리를 `until`까지 봤음(앞으로만, 미래는 지금으로). 보는 사람 자신의 표시용, 올린 사람에게 안 보임 | 🔒 없는·차단 handle 404 |
 | GET | `/me/notifications?cursor=` | 알림 목록 | 🔒 본인 |
 | POST | `/me/notifications/read` | 읽음 처리 `{ids}` 또는 전체 | 🔒 본인 것만 |
 | GET | `/me/notifications/unread-count` | 안 읽은 수 | 🔒 |

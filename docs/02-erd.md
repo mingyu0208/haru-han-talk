@@ -22,6 +22,7 @@ erDiagram
     users ||--o{ reminder_log : "보낸 알림"
     users ||--o| rooms : "내 방"
     users ||--o{ room_unlocks : "열린 아이템"
+    users ||--o{ story_views : "스토리 본 기록"
 
     users {
         uuid id PK
@@ -50,6 +51,11 @@ erDiagram
         uuid user_id PK "FK CASCADE"
         jsonb layout "벽지·바닥·아이템 — 저장 전 서버가 검사(app/room/catalog.py)"
         timestamptz updated_at
+    }
+    story_views {
+        uuid viewer_id PK "FK CASCADE"
+        uuid owner_id PK "FK CASCADE"
+        timestamptz seen_until "이때까지 게시된 것은 봤음(앞으로만)"
     }
     room_unlocks {
         uuid user_id PK "FK CASCADE"

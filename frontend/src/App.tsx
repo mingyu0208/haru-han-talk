@@ -12,6 +12,7 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RecapPage } from "./pages/RecapPage";
+import { StoriesPage } from "./pages/StoriesPage";
 import { RoomEditPage } from "./pages/RoomEditPage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
@@ -66,6 +67,7 @@ export function App() {
             <Route path="/camera" element={<CameraPage />} />
             <Route path="/streak" element={<StreakPage />} />
             <Route path="/recap/:month" element={<RecapPage />} />
+            <Route path="/stories" element={<StoriesPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
             <Route path="/me/room" element={<RoomEditPage />} />
           </Route>
