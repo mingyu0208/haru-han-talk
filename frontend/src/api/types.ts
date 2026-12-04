@@ -136,3 +136,11 @@ export type RoomItems = { best_streak: number; posts: number; items: RoomItemDef
 export type RoomPlaced = { id: string; x: number; y: number; flip: boolean; photo_id: string | null };
 export type RoomLayout = { wallpaper: string; floor: string; items: RoomPlaced[] };
 export type Room = { layout: RoomLayout; photos: Record<string, string> };
+
+export type StoryScope = "all" | "following";
+export type StoryEntry = RecapItem & { published_at: string };
+export type StoryPerson = {
+  handle: string; display_name: string; avatar_url: string | null;
+  seen: boolean; latest_at: string; items: StoryEntry[];
+};
+export type Stories = { people: StoryPerson[] };

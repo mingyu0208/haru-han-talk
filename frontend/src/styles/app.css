@@ -454,3 +454,22 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .room-dialog { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 10px; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--white); }
 .room-dialog .lead, .room-dialog .meta { margin: 0; }
 .streak-gift { margin: 0 0 12px; font-weight: 700; }
+
+/* 피드 스토리 */
+.stories { margin: -4px 0 14px; }
+.segment.small { max-width: 220px; margin-bottom: 12px; }
+.segment.small button { padding: 7px 0; font-size: 13px; }
+.story-empty { margin: 4px 0 8px; }
+.story-row { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+.story-row::-webkit-scrollbar { display: none; }
+.story-dot { flex: none; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: inherit; text-decoration: none; }
+.story-ring { padding: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--cider-deep), #ffb86b); }
+.story-ring .avatar { display: flex; width: 58px; height: 58px; border: 3px solid var(--white); font-size: 22px; }
+.story-dot.seen .story-ring { background: #cfdcd9; }
+.story-name { max-width: 68px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.story-who { display: flex; align-items: center; gap: 8px; text-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.story-who .avatar { width: 32px; height: 32px; }
+.story-time { font-size: 13px; opacity: .8; }
+.story-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.story-foot p { margin: 0; }
+.story-foot a { pointer-events: auto; color: #fff; font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .6); text-decoration: none; }
