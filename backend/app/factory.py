@@ -9,6 +9,7 @@ from app.api import (
     admin,
     auth,
     categories,
+    chat,
     feed,
     health,
     interactions,
@@ -75,4 +76,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(push.router, prefix=API_PREFIX)
     app.include_router(room.router, prefix=API_PREFIX)
     app.include_router(admin.router, prefix=API_PREFIX)
+    app.include_router(chat.router, prefix=API_PREFIX)
     return app

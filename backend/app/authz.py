@@ -68,3 +68,28 @@ def can_interact(viewer_id: uuid.UUID, photo: Photo, db) -> bool:
     if photo.owner_id == viewer_id:
         return True
     return bool(db.scalar(select(is_friend_of_owner(viewer_id, photo.owner_id))))
+
+
+def chat_allowed(a: uuid.UUID, b: uuid.UUID):
+    """메신저로 보낼 수 있는가: 서로 팔로우(양쪽 수락)이고 차단이 없을 때만."""
+    return and_(
+        a != b,
+        is_friend_of_owner(a, b),
+        is_friend_of_owner(b, a),
+        not_(blocked_between(a, b)),
+    )
+
+
+def mutual_friend_ids(me_id: uuid.UUID):
+    """나와 서로 팔로우(양쪽 수락)인 사람들의 id(차단 관계 제외)."""
+    back = aliased(Friendship)
+    return select(Friendship.followee_id).where(
+        Friendship.follower_id == me_id,
+        Friendship.status == "accepted",
+        exists().where(
+            back.follower_id == Friendship.followee_id,
+            back.followee_id == me_id,
+            back.status == "accepted",
+        ),
+        not_(blocked_between(me_id, Friendship.followee_id)),
+    )
