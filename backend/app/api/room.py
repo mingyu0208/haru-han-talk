@@ -44,11 +44,16 @@ def progress(db: Session, user: User) -> tuple[int, int]:
     return best, posts or 0
 
 
-def unlocked_items(db: Session, user: User, best: int, posts: int) -> dict[str, datetime | None]:
+def unlocked_items(
+    db: Session, user: User, best: int, posts: int, unlock_all: bool = False
+) -> dict[str, datetime | None]:
     """열린 아이템 → 열린 시각(처음부터 아이템은 None).
 
     새로 조건을 채운 것은 room_unlocks에 남긴다(다시 잠기지 않게).
+    unlock_all(개발자 아이디)이면 전부 열림. 표에는 남기지 않아 설정을 빼면 원래대로.
     """
+    if unlock_all:
+        return {i: None for i in CATALOG}
     reached = [i.id for i in CATALOG.values() if i.unlock and meets(i.unlock, best, posts)]
     if reached:
         db.execute(
@@ -65,6 +70,10 @@ def unlocked_items(db: Session, user: User, best: int, posts: int) -> dict[str, 
     out: dict[str, datetime | None] = {i.id: None for i in CATALOG.values() if i.unlock is None}
     out.update({k: v for k, v in saved.items() if k in CATALOG})
     return out
+
+
+def _is_dev(request: Request, me: User) -> bool:
+    return me.handle in request.app.state.settings.room_unlock_all
 
 
 class ItemOut(BaseModel):
@@ -86,9 +95,11 @@ class ItemsOut(BaseModel):
 
 
 @router.get("/me/room/items", response_model=ItemsOut)
-def room_items(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def room_items(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
     best, posts = progress(db, me)
-    opened = unlocked_items(db, me, best, posts)
+    opened = unlocked_items(db, me, best, posts, _is_dev(request, me))
     return ItemsOut(
         best_streak=best,
         posts=posts,
@@ -211,7 +222,8 @@ def save_room(
             )
         }
     best, posts = progress(db, me)
-    errors = validate_layout(layout, set(unlocked_items(db, me, best, posts)), own)
+    opened = unlocked_items(db, me, best, posts, _is_dev(request, me))
+    errors = validate_layout(layout, set(opened), own)
     if errors:
         msg = "방 배치를 저장할 수 없습니다: " + ", ".join(errors[:5])
         raise AppError(422, "ROOM_INVALID", msg)
