@@ -247,3 +247,18 @@ class RoomUnlock(Base):
     unlocked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class StoryView(Base):
+    """스토리를 어디까지 봤는지(보는 사람 자신의 표시용, 올린 사람에게 안 보임)."""
+
+    __tablename__ = "story_views"
+    __table_args__ = {"schema": SCHEMA}
+
+    viewer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), primary_key=True
+    )
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), primary_key=True
+    )
+    seen_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
