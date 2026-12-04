@@ -397,11 +397,6 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .remind-note { margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }
 
 /* ---------- 월말 모아보기 ---------- */
-.month .nav .recap-btn { width: auto; padding: 0 12px; gap: 4px; font: inherit; font-size: 14px; font-weight: 700; color: var(--white); background: var(--cider-deep); }
-.recap-card { margin: 10px 20px 0; display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; border-radius: var(--tile); background: var(--white); box-shadow: 0 6px 24px rgba(14, 42, 48, .08); }
-.recap-card-link { flex: 1; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-size: 15px; }
-.recap-card-link img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
-.recap-card-link svg { color: var(--cider-deep); }
 .recap-screen { position: fixed; inset: 0; background: #0b1416; color: #fff; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .recap-top { position: absolute; top: 0; left: 0; right: 0; z-index: 2; padding: calc(10px + env(safe-area-inset-top)) 12px 24px; background: linear-gradient(rgba(0, 0, 0, .45), transparent); pointer-events: none; }
 .recap-top button { pointer-events: auto; }

@@ -230,7 +230,7 @@
 - 알림 종류: follow_request, follow_accepted, like, comment. 내 행동은 나에게 알리지 않음.
 - 차단 관계인 사람의 알림은 만들지 않고, 이미 있던 것도 목록·개수에서 제외. 삭제된 사진에 대한 알림도 제외.
 - 읽음 처리 `{ids: [...]}`(최대 200) 또는 `{}`(전체). 남의 알림 id는 무시 → `{updated: n}`.
-- 피드 `GET /feed/public?cursor=&limit=20`(최대 50): 게시된 **public만**(친구여도 친구 공개는 제외), 차단 관계 제외, 최근 올린 순.
+- 피드 `GET /feed/public?cursor=&limit=20`(최대 50): 사진마다 `thumb_url`·`image_url`·`video_url`·`duration_ms`(화면 가득 넘겨 보기용). 게시된 **public만**(친구여도 친구 공개는 제외), 차단 관계 제외, 최근 올린 순.
   - 응답은 **묶음(사람 + 날짜) 단위**: `{ "posts": [{ "owner": {...}, "taken_date": "2026-12-03", "photos": [{ "id", "label", "thumb_url" }], "count": 3 }], "next_cursor" }`. 한 사람이 같은 날 여러 장을 올리면 한 칸에 묶여 화면에서 옆으로 넘긴다. 묶음 안 사진은 올린 순서, 최대 20장(`count`는 볼 수 있는 전체 장수).
   - `limit`·`cursor`도 묶음 단위라 같은 날 사진이 두 페이지로 갈라지지 않는다. 묶음 순서는 그 안에서 가장 최근에 올린 사진 기준(예전 날짜에 한 장 더 올리면 그 묶음이 위로).
   응답 `{photos:[{id, owner:{handle,display_name}, label, taken_date, thumb_url}], next_cursor}`. 잘못된 커서 400 INVALID_CURSOR.
