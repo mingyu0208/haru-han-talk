@@ -60,7 +60,6 @@ export function App() {
               <Route path="/me" element={<ProfilePage />} />
               <Route path="/u/:handle" element={<OtherProfile />} />
               <Route path="/feed" element={<FeedPage />} />
-              <Route path="/friends" element={<FriendsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
             </Route>
             <Route path="/u/:handle/day/:date" element={<DayPage />} />
@@ -69,6 +68,7 @@ export function App() {
             <Route path="/camera" element={<CameraPage />} />
             <Route path="/streak" element={<StreakPage />} />
             <Route path="/stories" element={<StoriesPage />} />
+            <Route path="/friends" element={<FriendsPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/admin/u/:handle" element={<AdminUserPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />

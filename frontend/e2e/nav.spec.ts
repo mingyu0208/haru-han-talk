@@ -49,3 +49,25 @@ test("기록한 날 칸 → 스토리 → 그날 기록 보기, 빈 날 칸은 �
   await expect(u.page).toHaveURL(new RegExp(`/day/${today}$`));
   expect(u.problems).toEqual([]);
 });
+
+test("프로필 숫자로 팔로워·팔로잉, 친구 찾기는 프로필에서", async ({ browser }) => {
+  const u = await newUser(browser, "e2enav", "숫자확인");
+  const o = await newUser(browser, "e2enav", "남의프로필");
+  await u.page.goto("/me");
+  await u.page.getByRole("link", { name: /팔로워/ }).click();
+  await expect(u.page).toHaveURL(/\/friends\?tab=followers$/);
+  await expect(u.page.getByRole("tab", { name: "팔로워" })).toHaveAttribute("aria-selected", "true");
+  await u.page.goto("/me");
+  await u.page.getByRole("link", { name: /팔로잉/ }).click();
+  await expect(u.page).toHaveURL(/\/friends\?tab=following$/);
+  await expect(u.page.getByRole("tab", { name: "팔로잉" })).toHaveAttribute("aria-selected", "true");
+  await u.page.goto("/me");
+  await u.page.getByRole("link", { name: "친구 찾기" }).click();
+  await expect(u.page).toHaveURL(/\/friends$/);
+  await expect(u.page.getByLabel("친구 아이디")).toBeVisible();
+  // 남의 프로필 숫자는 누를 수 없다(남의 목록은 보여 주지 않음)
+  await u.page.goto(`/u/${o.handle}`);
+  await expect(u.page.getByTestId("profile-name")).toHaveText("남의프로필");
+  await expect(u.page.getByRole("link", { name: /팔로워/ })).toHaveCount(0);
+  expect(u.problems).toEqual([]);
+});

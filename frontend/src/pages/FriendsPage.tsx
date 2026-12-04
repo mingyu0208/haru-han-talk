@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import type { FollowRequest, Profile, UserRef } from "../api/types";
 import { Icon } from "../components/Icon";
-import { Avatar, ErrorBox, Section, MeButton } from "../components/ui";
+import { Avatar, BackBar, ErrorBox, Section } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
@@ -17,6 +17,10 @@ export function FriendsPage() {
   const followers = useLoad(() => api.get<{ users: UserRef[] }>("/me/followers"), []);
   const blocks = useLoad(() => api.get<{ users: UserRef[] }>("/me/blocks"), []);
   const [msg, setMsg] = useState("");
+  // 프로필의 팔로워·팔로잉 숫자에서 들어오면 그 탭(기본 팔로잉)
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get("tab") === "followers" ? "followers" : "following";
+  const setTab = (t: "followers" | "following") => setSp({ tab: t }, { replace: true });
 
   async function search(e: FormEvent) {
     e.preventDefault();
@@ -53,7 +57,7 @@ export function FriendsPage() {
   const reqs = requests.data?.requests ?? [];
   return (
     <div className="screen">
-      <div className="bar"><h1 className="display grow">친구</h1><MeButton /></div>
+      <BackBar>친구</BackBar>
       <form onSubmit={search} className="input" role="search">
         <Icon name="search" size={20} />
         <input aria-label="친구 아이디" placeholder="친구 아이디를 정확히 입력" autoCapitalize="none" value={q}
@@ -89,7 +93,16 @@ export function FriendsPage() {
         </Section>
       )}
 
-      <Section title="팔로잉" count={following.data?.users.length}>
+      <div className="segment" role="tablist" style={{ margin: "18px 0 6px" }}>
+        <button role="tab" aria-selected={tab === "followers"} className={tab === "followers" ? "on" : ""} onClick={() => setTab("followers")}>
+          팔로워 {followers.data?.users.length ?? ""}
+        </button>
+        <button role="tab" aria-selected={tab === "following"} className={tab === "following" ? "on" : ""} onClick={() => setTab("following")}>
+          팔로잉 {following.data?.users.length ?? ""}
+        </button>
+      </div>
+
+      {tab === "following" && <Section title="팔로잉" count={following.data?.users.length}>
         {following.data?.users.length === 0 && <p className="empty">아직 팔로우한 친구가 없어요. 위에서 아이디로 찾아보세요.</p>}
         {following.data?.users.map((u) => (
           <Link key={u.handle} to={`/u/${enc(u.handle)}`} className="person" data-testid="following">
@@ -98,9 +111,9 @@ export function FriendsPage() {
             <Icon name="chevron-right" />
           </Link>
         ))}
-      </Section>
+      </Section>}
 
-      <Section title="나를 팔로우" count={followers.data?.users.length}>
+      {tab === "followers" && <Section title="나를 팔로우" count={followers.data?.users.length}>
         {followers.data?.users.length === 0 && <p className="empty">아직 나를 팔로우한 사람이 없어요.</p>}
         {followers.data?.users.map((u) => (
           <div key={u.handle} className="person">
@@ -109,7 +122,7 @@ export function FriendsPage() {
             <button className="link" onClick={() => act(() => api.del(`/me/followers/${enc(u.handle)}`), "팔로워에서 뺐어요.", [followers.reload])}>빼기</button>
           </div>
         ))}
-      </Section>
+      </Section>}
 
       {!!blocks.data?.users.length && (
         <Section title="차단한 사람">

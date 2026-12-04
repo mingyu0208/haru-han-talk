@@ -273,6 +273,10 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; text-align: center; }
 .stats dd { margin: 0; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stats dt { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+/* 내 프로필의 팔로워·팔로잉: 칸 전체를 덮는 링크 */
+.stat-link { position: relative; border-radius: 12px; }
+.stat-link a { position: absolute; inset: -4px; border-radius: 12px; }
+.stat-link a:focus-visible { outline: 2px solid var(--cider-deep); }
 .bio { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; color: var(--ink); }
 .profile-actions { margin-top: 14px; }
 .profile-actions .pill { text-align: center; text-decoration: none; padding: 11px 14px; }
