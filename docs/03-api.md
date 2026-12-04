@@ -91,6 +91,19 @@
 | GET | `/admin/users/{handle}` | 회원 상세 + 모든 기록(나만 보기·친구 공개·숨김 포함, 삭제 제외, 최대 500). **볼 때마다 `admin_audit`에 남김** | 🔒 관리자 |
 | GET | `/admin/audit` | 최근 90일 열람 기록(최대 200) | 🔒 관리자 |
 
+## 2-2. 친구 메신저 (서로 팔로우만, 차단 관계면 404)
+
+| 메서드 | 경로 | 설명 | 권한 |
+|---|---|---|---|
+| GET | `/chats` | 대화한 사람(최근 순) + 아직 대화 안 한 맞팔 친구. `last`·`unread`·`can_send` | 🔒 |
+| GET | `/chats/unread-count` | 안 읽은 메시지 수(탭 배지) | 🔒 |
+| GET | `/chats/{handle}/messages?before=&after=` | 오래된 것부터 50개. `before`·`after`는 메시지 id. 맞팔이 풀려도 예전 대화는 읽기 가능(`can_send=false`) | 🔒 |
+| POST | `/chats/{handle}/messages` `{body}` | 글 1~1000자(앞뒤 공백 제거). 맞팔 아니면 403 `CHAT_NOT_ALLOWED`. 분당 30회 | 🔒 |
+| POST | `/chats/{handle}/photo` (multipart `file`) | 사진(EXIF·GPS 제거 재인코딩, `chat/` 무작위 이름). 규칙 같음 | 🔒 |
+| POST | `/chats/{handle}/read` | 상대가 보낸 메시지 읽음 처리 | 🔒 |
+
+화면은 대화방이 보이는 동안 3초마다 최근 50개를 다시 받아 합친다(새 메시지·읽음 표시). 실시간 연결 없음.
+
 ## 3. 카테고리 (모두 본인 것만)
 
 | 메서드 | 경로 | 설명 | 권한 |

@@ -24,6 +24,7 @@ erDiagram
     users ||--o{ room_unlocks : "열린 아이템"
     users ||--o{ story_views : "스토리 본 기록"
     users |o--o{ admin_audit : "관리자 열람(SET NULL)"
+    users ||--o{ chat_messages : "보낸·받은 메시지(CASCADE)"
 
     users {
         uuid id PK
@@ -52,6 +53,16 @@ erDiagram
         uuid user_id PK "FK CASCADE"
         jsonb layout "벽지·바닥·아이템 — 저장 전 서버가 검사(app/room/catalog.py)"
         timestamptz updated_at
+    }
+    chat_messages {
+        uuid id PK
+        uuid sender_id FK
+        uuid recipient_id FK
+        string body "1~1000자, 사진이면 NULL 가능"
+        string photo_key "chat/ 무작위"
+        string thumb_key
+        timestamptz created_at
+        timestamptz read_at
     }
     admin_audit {
         bigint id PK
