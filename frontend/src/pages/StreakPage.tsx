@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
-import type { Streak } from "../api/types";
+import type { RoomItems, Streak } from "../api/types";
 import { StreakWeek } from "../components/StreakWeek";
+import { kstToday } from "../lib/date";
 import { enablePush, pushSupported, serverKey } from "../lib/push";
 import { headline, isMilestone, reducedMotion, vibratePattern } from "../lib/streak";
 
@@ -44,6 +45,15 @@ export function StreakPage() {
     setAsk(r === "ok" ? "done" : "denied");
   }
 
+  // 오늘 기록으로 새로 열린 방 아이템
+  const [fresh, setFresh] = useState<string[]>([]);
+  useEffect(() => {
+    api.get<RoomItems>("/me/room/items").then((r) => {
+      const today = kstToday();
+      setFresh(r.items.filter((i) => i.unlocked_at && kstToday(new Date(i.unlocked_at)) === today).map((i) => i.name));
+    }, () => {});
+  }, []);
+
   function ok() {
     if (loc.key === "default") nav("/", { replace: true });
     else nav(-1);
@@ -68,6 +78,9 @@ export function StreakPage() {
       <p className="streak-unit">일 연속</p>
       <h1 className="streak-headline">{s ? (n === 0 ? "오늘 첫 사진을 남겨 보세요" : headline(n)) : ""}</h1>
       {s && <StreakWeek week={s.week} pop={rolled} />}
+      {fresh.length > 0 && (
+        <p className="streak-gift" data-testid="streak-gift">🎁 새 아이템: {fresh.join(", ")} <Link to="/me/room" replace>방 꾸미러 가기</Link></p>
+      )}
       {ask === "ask" && (
         <button className="btn ghost wide remind" onClick={turnOn}>🔔 매일 저녁 알려 드릴까요?</button>
       )}

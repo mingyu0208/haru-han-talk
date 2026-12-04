@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import type { ListPhoto, Page, Profile } from "../api/types";
+import type { ListPhoto, Page, Profile, Room } from "../api/types";
 import { useAuth, useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { Avatar, ErrorBox, Loading } from "../components/ui";
 import { shortDay } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
+import { RoomView } from "../room/RoomView";
 import { CalendarView } from "./CalendarPage";
 
 const enc = encodeURIComponent;
@@ -40,6 +41,7 @@ export function ProfilePage() {
           <ProfileHead p={p} mine={mine} reload={profile.reload} />
           {p.can_view_posts ? (
             <>
+              <RoomSection handle={handle} mine={mine} name={p.display_name} />
               <div className="segment" role="tablist" style={{ margin: "4px 0 18px" }}>
                 <button role="tab" aria-selected={tab === "grid"} className={tab === "grid" ? "on" : ""} onClick={() => setTab("grid")}>기록</button>
                 <button role="tab" aria-selected={tab === "cal"} className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>달력</button>
@@ -56,6 +58,18 @@ export function ProfilePage() {
         </>
       )}
     </div>
+  );
+}
+
+/** 프로필 맨 위의 방(보기 전용). 내 것이면 꾸미기로 가는 길 */
+function RoomSection({ handle, mine, name }: { handle: string; mine: boolean; name: string }) {
+  const room = useLoad(() => api.get<Room>(`/users/${enc(handle)}/room`), [handle]);
+  if (!room.data) return null;
+  return (
+    <section className="room-section">
+      <RoomView layout={room.data.layout} photos={room.data.photos} title={`${name}님의 방`} />
+      {mine && <Link className="btn ghost wide room-edit-link" to="/me/room"><Icon name="pencil" size={18} />방 꾸미기</Link>}
+    </section>
   );
 }
 
