@@ -128,7 +128,7 @@ export function RoomEditPage() {
 
       {layout && defs.data && (
         <>
-          <div ref={roomBox} onPointerDown={(e) => { if (e.target === e.currentTarget.querySelector(".room-bg")) setSel(null); }}>
+          <div ref={roomBox} onPointerDown={(e) => { if (!(e.target as Element).closest(".room-item")) { setSel(null); setPicking(false); } }}>
             <RoomView layout={layout} photos={photos} title="내 방" selected={sel} names={names} onItemDown={onItemDown} />
           </div>
 
