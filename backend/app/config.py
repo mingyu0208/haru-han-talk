@@ -55,8 +55,9 @@ class Settings(BaseSettings):
     vapid_subject: str = "mailto:admin@haru.invalid"
     # 개발자 확인용: 여기 적은 아이디(쉼표로 구분)는 방 아이템이 모두 열린다. 기본은 아무도 없음
     room_unlock_all_handles: str = ""
-    # 관리자 아이디(쉼표로 구분). 관리 메뉴·/api/v1/admin 은 이 아이디만. 기본은 아무도 없음
-    admin_handles: str = ""
+    # 관리자 회원 고유번호(UUID, 쉼표로 구분). 아이디는 탈퇴 뒤 남이 다시 가입할 수 있어
+    # 아이디가 아니라 바뀌지 않는 고유번호로 정한다. 기본은 아무도 없음
+    admin_user_ids: str = ""
 
     @property
     def push_enabled(self) -> bool:
@@ -81,7 +82,7 @@ class Settings(BaseSettings):
 
     @property
     def admin_set(self) -> set[str]:
-        return {h.strip() for h in self.admin_handles.split(",") if h.strip()}
+        return {h.strip().lower() for h in self.admin_user_ids.split(",") if h.strip()}
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1,6 +1,7 @@
-"""관리자 메뉴: ADMIN_HANDLES에 있는 아이디만, 아니면 404. 회원 목록·상세·열람 기록."""
+"""관리자 메뉴: ADMIN_USER_IDS에 있는 회원 고유번호만, 아니면 404. 회원 목록·상세·열람 기록."""
 
 import pytest
+from sqlalchemy import text
 
 from tests.test_authz_matrix import publish
 from tests.test_photos_upload_api import PW, user
@@ -10,13 +11,20 @@ pytestmark = pytest.mark.db
 A = "/api/v1/admin"
 
 
-def make_admin(c, handles: str) -> None:
+def make_admin(c, *handles: str) -> None:
+    """아이디로 회원 고유번호를 찾아 관리자로(앞뒤 공백·대문자도 받아들이는지 함께 확인)."""
+    with c.app.state.session_factory() as db:
+        ids = [
+            str(db.execute(text("SELECT id FROM app.users WHERE handle = :h"), {"h": h}).scalar())
+            for h in handles
+        ]
     s = c.app.state.settings
-    c.app.state.settings = s.model_copy(update={"admin_handles": handles})
+    value = " , ".join(i.upper() for i in ids)
+    c.app.state.settings = s.model_copy(update={"admin_user_ids": value})
 
 
 def test_admin_off_by_default(settings):
-    assert settings.admin_handles == ""
+    assert settings.admin_user_ids == ""
 
 
 def test_non_admin_gets_404_everywhere(auth_client):
@@ -33,7 +41,7 @@ def test_admin_list_search_and_summary(auth_client):
     a = user(auth_client, "alice_01")
     user(auth_client, "bob_01")
     publish(auth_client, a, "private")
-    make_admin(auth_client, " boss_01 ")
+    make_admin(auth_client, "boss_01")
     assert auth_client.get("/api/v1/me", headers=boss).json()["is_admin"] is True
 
     s = auth_client.get(A + "/summary", headers=boss).json()
@@ -107,3 +115,14 @@ def test_migration_0015_roundtrip(db):
     db.close()
     run_alembic("downgrade", "0014")
     run_alembic("upgrade", "head")
+
+
+def test_admin_handle_reused_after_withdrawal_is_not_admin(auth_client):
+    """관리자가 탈퇴한 뒤 남이 같은 아이디로 가입해도 관리자가 아니다(고유번호 기준)."""
+    boss = user(auth_client, "boss_01")
+    make_admin(auth_client, "boss_01")
+    r = auth_client.request("DELETE", "/api/v1/me", json={"password": PW}, headers=boss)
+    assert r.status_code == 204
+    imposter = user(auth_client, "boss_01")
+    assert auth_client.get("/api/v1/me", headers=imposter).json()["is_admin"] is False
+    assert auth_client.get(A + "/users", headers=imposter).status_code == 404

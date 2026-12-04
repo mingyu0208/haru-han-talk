@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { newUser, PASSWORD, PHOTO } from "./helpers";
 
-// scripts/e2e.sh 가 ADMIN_HANDLES=e2e_admin 으로 띄운다
+// scripts/e2e.sh 가 e2e_admin 계정을 만들고 그 고유번호를 ADMIN_USER_IDS 로 넣어 띄운다
 const ADMIN = "e2e_admin";
 
 async function postPrivate(page: Page, label: string) {

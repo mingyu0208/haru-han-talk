@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
+from app.api.admin import is_admin
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.api.photos import process_uploads
 from app.auth.passwords import verify_password
@@ -37,7 +38,7 @@ class MeOut(BaseModel):
     avatar_url: str | None
     reminders_enabled: bool
     recap_seen_month: str | None
-    is_admin: bool  # ADMIN_HANDLES 에 있으면 관리 메뉴가 보인다
+    is_admin: bool  # ADMIN_USER_IDS 에 있으면 관리 메뉴가 보인다
     has_password: bool  # 소셜 로그인 전용이면 False(탈퇴 확인을 아이디로)
 
 
@@ -114,7 +115,7 @@ def _me_out(request: Request, u: User) -> MeOut:
         reminders_enabled=u.reminders_enabled,
         recap_seen_month=u.recap_seen_month,
         avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
-        is_admin=u.handle in request.app.state.settings.admin_set,
+        is_admin=is_admin(request, u),
         has_password=u.password_hash is not None,
     )
 

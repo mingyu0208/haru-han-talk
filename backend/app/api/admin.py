@@ -1,6 +1,6 @@
 """관리자 메뉴: 회원 목록·검색·상세(모든 기록)·열람 기록.  docs/03-api.md 관리자 절
 
-관리자는 서버 환경변수 ADMIN_HANDLES 에 적은 아이디만. 아니면 모든 경로가 404
+관리자는 서버 환경변수 ADMIN_USER_IDS 에 적은 회원 고유번호(UUID)만. 아니면 모든 경로가 404
 (관리 기능이 있다는 것도 알리지 않는다). 회원 상세를 볼 때마다 admin_audit 에 남긴다.
 """
 
@@ -25,7 +25,8 @@ PAGE = 20
 
 
 def is_admin(request: Request, u: User) -> bool:
-    return u.handle in request.app.state.settings.admin_set
+    # 아이디가 아니라 고유번호로: 관리자가 탈퇴한 뒤 같은 아이디로 가입해도 권한을 못 얻게
+    return str(u.id) in request.app.state.settings.admin_set
 
 
 def require_admin(request: Request, me: User = Depends(get_current_user)) -> User:

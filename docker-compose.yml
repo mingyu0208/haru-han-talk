@@ -103,8 +103,8 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@haru.invalid}
       # 개발자 확인용: 이 아이디들은 방 아이템이 모두 열림(쉼표로 구분, 기본 비어 있음)
       ROOM_UNLOCK_ALL_HANDLES: ${ROOM_UNLOCK_ALL_HANDLES:-}
-      # 관리자 아이디(쉼표로 구분). 관리 메뉴·/api/v1/admin 은 이 아이디만(기본 비어 있음)
-      ADMIN_HANDLES: ${ADMIN_HANDLES:-}
+      # 관리자 회원 고유번호(UUID, 쉼표로 구분). 아이디가 아니라 고유번호(탈퇴 뒤 아이디 재사용 대비)
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
       interval: 5s

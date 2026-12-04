@@ -9,9 +9,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PW_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble   # frontend/package.json 의 @playwright/test 와 같은 버전
 
-# 관리자 E2E(e2e/admin.spec.ts)용 관리자 아이디
-export ADMIN_HANDLES=${ADMIN_HANDLES:-e2e_admin}
 docker compose up -d --build --wait >/dev/null
+# 관리자 E2E(e2e/admin.spec.ts)용: e2e_admin 계정을 만들고(있으면 그대로) 그 고유번호로 관리자 지정
+curl -s -o /dev/null -X POST http://localhost:8080/api/v1/auth/signup -H 'content-type: application/json' \
+  -d '{"handle":"e2e_admin","display_name":"관리자","password":"e2e-admin-pass-1234"}' || true
+ADMIN_USER_IDS=$(docker compose exec -T db psql -U postgres -d haru -tAc "select id from app.users where handle='e2e_admin'" | tr -d '[:space:]')
+export ADMIN_USER_IDS
+docker compose up -d --wait >/dev/null
 # 같은 IP의 가입은 시간당 5회로 막혀 있다(보안 설정 그대로 둠). 테스트 파일마다 앞에서
 # rate limit 기록을 지워, 파일 하나가 5회를 넘지 않는 한 전체 실행에서 한도에 걸리지 않게 한다.
 clear_rl() {
