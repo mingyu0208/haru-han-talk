@@ -139,8 +139,20 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
         <Avatar name={p.display_name} url={p.avatar_url} size="xl" />
         <dl className="stats grow">
           <div><dd data-testid="count-posts">{p.counts.posts}</dd><dt>기록</dt></div>
-          <div><dd>{p.counts.followers}</dd><dt>팔로워</dt></div>
-          <div><dd>{p.counts.following}</dd><dt>팔로잉</dt></div>
+          {/* 내 프로필만 숫자를 눌러 목록으로(남의 팔로워 목록은 보여 주지 않는다) */}
+          {mine ? (
+            <>
+              <div className="stat-link"><dd>{p.counts.followers}</dd><dt>팔로워</dt>
+                <Link to="/friends?tab=followers" aria-label={`팔로워 ${p.counts.followers}`} /></div>
+              <div className="stat-link"><dd>{p.counts.following}</dd><dt>팔로잉</dt>
+                <Link to="/friends?tab=following" aria-label={`팔로잉 ${p.counts.following}`} /></div>
+            </>
+          ) : (
+            <>
+              <div><dd>{p.counts.followers}</dd><dt>팔로워</dt></div>
+              <div><dd>{p.counts.following}</dd><dt>팔로잉</dt></div>
+            </>
+          )}
         </dl>
       </div>
       <p className="title" data-testid="profile-name">{p.display_name}</p>
@@ -149,6 +161,8 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
         {mine ? (
           <>
             <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
+            <Link className="pill soft" to="/friends">친구 찾기</Link>
+            <RequestsPill />
             {me.is_admin && <Link className="pill soft" to="/admin">관리</Link>}
             <LogoutButton />
           </>
@@ -161,6 +175,14 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
       {msg && <p className="notice" role="status">{msg}</p>}
     </section>
   );
+}
+
+/** 받은 팔로우 요청이 있으면 "팔로우 요청 N"(친구 화면으로) */
+function RequestsPill() {
+  const r = useLoad(() => api.get<{ requests: unknown[] }>("/me/follow-requests"), []);
+  const n = r.data?.requests.length ?? 0;
+  if (!n) return null;
+  return <Link className="pill" to="/friends">팔로우 요청 {n}</Link>;
 }
 
 function LogoutButton() {

@@ -5,13 +5,13 @@ import { TabBar } from "./components/TabBar";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CameraPage } from "./pages/CameraPage";
 import { DayPage } from "./pages/DayPage";
+import { DayStoryPage } from "./pages/DayStoryPage";
 import { FeedPage } from "./pages/FeedPage";
 import { FriendsPage } from "./pages/FriendsPage";
 import { Login } from "./pages/Login";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
-import { RecapPage } from "./pages/RecapPage";
 import { StoriesPage } from "./pages/StoriesPage";
 import { AdminPage, AdminUserPage } from "./pages/AdminPage";
 import { RoomEditPage } from "./pages/RoomEditPage";
@@ -60,15 +60,15 @@ export function App() {
               <Route path="/me" element={<ProfilePage />} />
               <Route path="/u/:handle" element={<OtherProfile />} />
               <Route path="/feed" element={<FeedPage />} />
-              <Route path="/friends" element={<FriendsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
             </Route>
             <Route path="/u/:handle/day/:date" element={<DayPage />} />
+            <Route path="/u/:handle/story/:date" element={<DayStoryPage />} />
             <Route path="/upload" element={<UploadPage />} />
             <Route path="/camera" element={<CameraPage />} />
             <Route path="/streak" element={<StreakPage />} />
-            <Route path="/recap/:month" element={<RecapPage />} />
             <Route path="/stories" element={<StoriesPage />} />
+            <Route path="/friends" element={<FriendsPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/admin/u/:handle" element={<AdminUserPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />

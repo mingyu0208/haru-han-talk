@@ -17,8 +17,8 @@ test("프로필: 꾸미기(사진·소개) → 내 기록 격자 → 비공개�
   await passStreak(a.page, a.handle);
   await expect(a.page.getByTestId("photo-label")).toHaveText("떡볶이");
 
-  // 어느 탭에서든 오른쪽 위 내 사진을 누르면 바로 내 프로필
-  for (const tab of ["/", "/feed", "/friends", "/notifications"]) {
+  // 달력·알림의 오른쪽 위 내 사진을 누르면 바로 내 프로필(피드는 화면 가득이라 없음, 프로필은 탭에도 있음)
+  for (const tab of ["/", "/notifications"]) {
     await a.page.goto(tab);
     await expect(a.page.getByTestId("me-button")).toHaveAttribute("href", "/me");
   }

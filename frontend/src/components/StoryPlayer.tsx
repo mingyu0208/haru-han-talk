@@ -25,13 +25,14 @@ type Props = {
   onDone: () => void;
   onBackAtStart?: () => void;
   onSwipe?: (dir: 1 | -1) => void;
-  onClose: () => void;
+  /** 없으면 닫기(X)를 숨긴다(피드처럼 탭 자체인 화면) */
+  onClose?: () => void;
   /** 이 장을 보여 주기 시작할 때(본 기록 저장 등) */
   onShow?: (item: StoryItem, idx: number) => void;
 };
 
 /**
- * 화면 가득 한 장씩 자동으로 넘기는 부분(월말 모아보기·피드 스토리 공용).
+ * 화면 가득 한 장씩 자동으로 넘기는 부분(달력 날짜·친구 스토리·피드 공용).
  * 사진 2.5초·영상 최대 4초, 오른쪽 1/3 다음·왼쪽 1/3 이전, 꾹 누르면 멈춤, 옆으로 쓸기는 onSwipe.
  * 처음부터 다시 보려면 부모가 key를 바꾼다.
  */
@@ -112,7 +113,7 @@ export function StoryPlayer({ items, prefix, top, bottom, onDone, onBackAtStart,
         </div>
         <div className="recap-head">
           <div className="grow">{top(cur, idx)}</div>
-          <button className="recap-close" aria-label="닫기" onClick={onClose}><Icon name="x" size={26} /></button>
+          {onClose && <button className="recap-close" aria-label="닫기" onClick={onClose}><Icon name="x" size={26} /></button>}
         </div>
       </div>
       <div className="recap-stage" data-testid={`${prefix}-stage`} onPointerDown={onDown} onPointerUp={onUp}
