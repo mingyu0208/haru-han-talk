@@ -27,6 +27,7 @@ export function ProfileEditPage() {
   const [remindMsg, setRemindMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [bye, setBye] = useState(false);
 
   async function photo(f: File | undefined) {
     if (!f) return;
@@ -147,6 +148,54 @@ export function ProfileEditPage() {
           <button className="btn ghost" onClick={() => nav(-1)}>취소</button>
           <button className="btn" disabled={busy || !name.trim() || bioLines > 5} onClick={save}>저장</button>
         </div>
+
+        <div className="danger-zone">
+          <button className="btn danger-ghost wide" onClick={() => setBye(true)}>계정 삭제</button>
+        </div>
+      </div>
+      {bye && <WithdrawDialog onClose={() => setBye(false)} />}
+    </div>
+  );
+}
+
+/** 계정 삭제 확인(브라우저 경고창 대신 화면 안 상자). 비밀번호, 소셜 전용 계정은 아이디로 본인 확인. */
+function WithdrawDialog({ onClose }: { onClose: () => void }) {
+  const me = useMe();
+  const nav = useNavigate();
+  const [value, setValue] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const label = me.has_password ? "비밀번호" : "아이디";
+
+  async function go() {
+    setBusy(true);
+    setErr("");
+    try {
+      await api.delJson("/me", me.has_password ? { password: value } : { handle: value.trim() });
+      await disablePush().catch(() => {});
+      window.dispatchEvent(new Event("haru:auth-lost"));
+      nav("/login", { replace: true });
+    } catch (e) {
+      setErr(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="room-dialog-back" onClick={onClose}>
+      <div className="room-dialog" role="dialog" aria-modal="true" aria-labelledby="bye-title" onClick={(e) => e.stopPropagation()}>
+        <p id="bye-title" className="lead">계정을 삭제할까요?</p>
+        <p className="meta">모든 기록과 사진이 지워져요. 댓글·좋아요·팔로우·방도 함께 지워지고 되돌릴 수 없어요.</p>
+        <label className="field">
+          <span className="label">{me.has_password ? "비밀번호를 입력해 주세요" : `아이디(${me.handle})를 입력해 주세요`}</span>
+          <div className="input">
+            <input aria-label={label} type={me.has_password ? "password" : "text"} autoComplete={me.has_password ? "current-password" : "off"}
+              value={value} maxLength={256} onChange={(e) => setValue(e.target.value)} />
+          </div>
+        </label>
+        {err && <p className="error" role="alert">{err}</p>}
+        <button className="btn danger wide" disabled={busy || !value} onClick={go}>{busy ? "삭제하는 중…" : "삭제하기"}</button>
+        <button className="btn ghost wide" disabled={busy} onClick={onClose}>취소</button>
       </div>
     </div>
   );

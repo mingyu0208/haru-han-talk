@@ -99,6 +99,8 @@ def db(migrated_db) -> Iterator[Session]:
         session.rollback()
         # 사용자를 지우면 FK CASCADE로 카테고리·사진·토큰도 함께 지워진다.
         session.execute(text("DELETE FROM app.users"))
+        # 관리자 열람 기록은 탈퇴 뒤에도 남게(SET NULL) 만들어서 따로 지운다
+        session.execute(text("DELETE FROM app.admin_audit"))
         session.commit()
 
     wipe()

@@ -120,6 +120,7 @@ function ProfileBar({ handle, mine, profile, reload }: { handle: string; mine: b
 const RELATION: Record<string, string> = { accepted: "팔로잉", pending: "요청 보냄" };
 
 function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: () => void }) {
+  const me = useMe();
   const [msg, setMsg] = useState("");
   const rel = p.relation.i_follow;
   async function follow() {
@@ -148,6 +149,7 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
         {mine ? (
           <>
             <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
+            {me.is_admin && <Link className="pill soft" to="/admin">관리</Link>}
             <LogoutButton />
           </>
         ) : rel === "none" ? (

@@ -398,6 +398,26 @@
 | 공개 모드에서 `CF-Connecting-IP`를 믿음 | 같은 Docker 내부망의 다른 컨테이너는 위조 가능 | 내부망에는 우리 컨테이너만 있음. nginx 포트는 밖에 안 엶 |
 | Cloudflare 약관(영상·사진 많이 내보내기 제한) | 무료 CDN 약관 | 사람이 늘면 사진 저장소 이전 검토 |
 
+## 회원 관리: 관리자 메뉴·회원 탈퇴 (2026-12-04)
+
+설계: `docs/superpowers/specs/2026-12-04-admin-design.md`. 사용자 결정: 관리자는 모든 기록을 볼 수 있음, 회원에게 따로 알리지 않음("혼자 테스트용"), 열람 기록은 관리자가 볼 수 있게.
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| A-1 | 관리자가 아닌 사람이 관리 API를 쓰거나 존재를 알아냄 | 관리자 = 서버 환경변수 `ADMIN_HANDLES`(기본 비어 있음, 화면·API로 못 바꿈). 아니면 모든 `/admin/*` 404, 화면 메뉴도 안 보임 | `test_non_admin_gets_404_everywhere`, `test_admin_off_by_default`, E2E |
+| A-2 | 관리자의 비공개 기록 열람이 흔적 없이 일어남 | 회원 상세를 볼 때마다 `admin_audit`(관리자·대상·시각), 회원이 탈퇴해도 아이디 글자로 남음 | `test_admin_detail_shows_every_record_and_is_audited`, `test_audit_survives_withdrawal` |
+| A-3 | 탈퇴했는데 사진 파일·기록이 남음 | 파일(사진·썸네일·영상·프로필 사진)을 저장소에서 삭제, 사용자 행 삭제로 나머지 CASCADE | `test_withdraw_removes_files_rows_and_tokens` |
+| A-4 | 훔친 토큰으로 남의 계정 탈퇴 | 비밀번호 재확인(소셜 전용은 아이디 입력), 시간당 5회 | `test_wrong_password_401_and_nothing_deleted`, `test_social_only_account_confirms_with_handle` |
+| A-5 | 회원 검색어로 LIKE 와일드카드 남용 | `%`·`_`·`\` 이스케이프, 20자 제한, 관리자만 | 코드 검토(`admin.py`) |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 관리자가 모든 기록을 볼 수 있다는 사실을 회원이 모름 | 사용자 결정(혼자 테스트용) | 다른 사람이 실제로 쓰기 시작하면 안내 여부 다시 판단 |
+| `ADMIN_HANDLES`가 아이디 기준 | 관리자가 탈퇴하면 같은 아이디를 남이 가져갈 수 있음 | 관리자 아이디를 바꾸거나 탈퇴하면 설정도 같이 바꾸기 |
+| 탈퇴 중 파일 삭제가 실패하면 고아 파일이 남음 | 계정 삭제를 먼저 끝내고 파일은 이어서 지움(로그 남김) | 기존 "저장소 고아 파일 정리 작업" 후속 과제와 함께 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

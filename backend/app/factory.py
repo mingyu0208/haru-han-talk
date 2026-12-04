@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.runner import make_provider
 from app.api import (
+    admin,
     auth,
     categories,
     feed,
@@ -73,4 +74,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(feed.router, prefix=API_PREFIX)
     app.include_router(push.router, prefix=API_PREFIX)
     app.include_router(room.router, prefix=API_PREFIX)
+    app.include_router(admin.router, prefix=API_PREFIX)
     return app
