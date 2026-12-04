@@ -364,6 +364,17 @@
 | `GET /me/room/items`가 열린 아이템을 기록(쓰기)함 | 조회할 때 조건을 채운 아이템을 바로 남기는 단순한 구조. 같은 요청을 반복해도 결과는 같음(중복 없음) | 아이템이 많아지면 게시(confirm) 시점으로 옮기기 |
 | 방 저장에 분당 횟수 제한 없음 | 본인 방 하나를 덮어쓰는 것뿐이라 영향이 작음 | 남용이 보이면 기존 rate limit 적용 |
 
+## 피드 스토리 (2026-12-04)
+
+설계: `docs/superpowers/specs/2026-12-04-feed-stories-design.md`
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| S-1 | 스토리로 친구 공개·나만 보기·비공개 계정 사진이 새어 나감 | [전체]는 `visibility='public'` + `visible_photos(viewer)`(비공개 계정은 친구만, 차단 제외), [팔로우만]은 수락된 팔로우 대상 + `visible_photos` | `test_all_scope_only_public_of_others`, `test_private_account_public_photo_needs_friendship`, `test_following_scope_includes_friends_only_posts` |
+| S-2 | '누가 봤는지'로 감시·압박 | 본 기록은 보는 사람 자신의 표시용만, 올린 사람에게 보여 주는 API 없음 | 설계 결정(API 문서) |
+| S-3 | 본 기록 조작(미래 시각으로 새 글까지 '봤음') | `until`은 지금으로 자르고, 값은 앞으로만 | `test_seen_only_moves_forward_and_clamps_future` |
+| S-4 | 없는·차단 사용자 확인(존재 여부 탐색) | seen에 없는·차단 handle이면 404 | `test_seen_unknown_or_blocked_404` |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급
