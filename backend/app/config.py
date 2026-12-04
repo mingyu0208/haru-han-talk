@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     vapid_public_key: str | None = None
     # 푸시 서버가 문제 생기면 연락할 곳. 운영 때 실제 주소로 바꾼다.
     vapid_subject: str = "mailto:admin@haru.invalid"
+    # 개발자 확인용: 여기 적은 아이디(쉼표로 구분)는 방 아이템이 모두 열린다. 기본은 아무도 없음
+    room_unlock_all_handles: str = ""
 
     @property
     def push_enabled(self) -> bool:
@@ -70,6 +72,10 @@ class Settings(BaseSettings):
     @property
     def is_prod(self) -> bool:
         return self.app_env == "prod"
+
+    @property
+    def room_unlock_all(self) -> set[str]:
+        return {h.strip() for h in self.room_unlock_all_handles.split(",") if h.strip()}
 
     @property
     def cors_origin_list(self) -> list[str]:

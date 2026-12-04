@@ -188,3 +188,24 @@ def test_unknown_saved_item_skipped(auth_client, db):
     db.commit()
     r = room(auth_client, h)
     assert r.status_code == 200 and [i["id"] for i in r.json()["layout"]["items"]] == ["bed"]
+
+
+def unlock_all_for(c, handles: str) -> None:
+    s = c.app.state.settings
+    c.app.state.settings = s.model_copy(update={"room_unlock_all_handles": handles})
+
+
+def test_dev_handle_gets_every_item_others_do_not(auth_client):
+    dev = user(auth_client, "dev_01")
+    other = user(auth_client, "other_01")
+    unlock_all_for(auth_client, " dev_01 , someone_9 ")
+    assert unlocked_ids(items(auth_client, dev)) == set(CATALOG)
+    assert len(unlocked_ids(items(auth_client, other))) == 10
+    # 잠긴 아이템(최고 연속 100일 트로피)도 저장할 수 있다
+    layout = {**DEFAULT_LAYOUT, "items": [{"id": "trophy", "x": 0, "y": 3, "flip": False}]}
+    assert auth_client.put("/api/v1/me/room", json=layout, headers=dev).status_code == 200
+    assert auth_client.put("/api/v1/me/room", json=layout, headers=other).status_code == 422
+
+
+def test_unlock_all_off_by_default(settings):
+    assert settings.room_unlock_all_handles == ""
