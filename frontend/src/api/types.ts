@@ -126,3 +126,13 @@ export type RecapItem = {
   duration_ms: number | null;
 };
 export type Recap = { month: string; days: number; items: RecapItem[] };
+
+export type RoomKind = "wallpaper" | "floor" | "furniture" | "wall" | "frame";
+export type RoomItemDef = {
+  id: string; kind: RoomKind; name: string; w: number; h: number; flat: boolean;
+  unlock: { best_streak?: number; posts?: number } | null; unlocked: boolean; unlocked_at: string | null;
+};
+export type RoomItems = { best_streak: number; posts: number; items: RoomItemDef[] };
+export type RoomPlaced = { id: string; x: number; y: number; flip: boolean; photo_id: string | null };
+export type RoomLayout = { wallpaper: string; floor: string; items: RoomPlaced[] };
+export type Room = { layout: RoomLayout; photos: Record<string, string> };

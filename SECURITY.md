@@ -345,6 +345,25 @@
 | `VAPID_SUBJECT`가 예시 주소(`admin@haru.invalid`) | 운영 연락처 미정 | 배포 때 실제 연락처로 |
 | 아이폰은 진동 없음, 알림은 홈 화면 추가 시만 | iOS 사파리 제약(W3C 구현 보고서·caniuse 확인) | 화면 안내 문구 |
 
+## 월말 모아보기·내 방 꾸미기 (2026-12-04)
+
+설계: `docs/superpowers/specs/2026-12-04-look-back-design.md`, `docs/superpowers/specs/2026-12-04-room-design.md`
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| M-1 | 모아보기·방 액자를 통해 남의 나만 보기·친구 공개·삭제 사진이 새어 나감 | 모아보기는 달력과 같은 `_shown`, 액자 사진은 `visible_photos(viewer)` + 주인 사진 + 게시됨으로 거름. 볼 수 없으면 빈 액자 | `test_recap_hides_others_private`, `test_frame_photo_filtered_by_visibility_and_deletion` |
+| M-2 | 잠긴 아이템·남의 사진을 요청 조작으로 방에 놓기 | 화면이 막아도 `PUT /me/room`에서 서버가 다시 검사: 열린 아이템만, 종류별 자리, 판 안, 30개, 액자는 내 게시 사진만 → 422 | `test_invalid_layout_rejected`(13종), `test_frame_photo_rules` |
+| M-3 | 비공개 계정·차단 관계의 방 엿보기 | 방 보기 권한 = 기록 보기 권한(`can_view_posts`와 같은 규칙), 아니면 404(존재 여부를 흘리지 않음) | `test_private_account_room_hidden_from_non_friend`, `test_blocked_room_404` |
+| M-4 | 브라우저 저장소에 상태를 두다 토큰 보관 금지 규칙이 무너짐 | 모아보기 카드 '본 달'도 서버(`users.recap_seen_month`)에 저장. 번들에 `localStorage` 문자열이 없어야 smoke 통과 | `smoke-stage10.sh` |
+| M-5 | 저장된 방 JSON이 이상한 값이어도 화면이 깨짐 | 저장 전 검사(M-2) + 읽을 때 모르는 아이템은 빼고 보여 줌 | `test_unknown_saved_item_skipped` |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| `GET /me/room/items`가 열린 아이템을 기록(쓰기)함 | 조회할 때 조건을 채운 아이템을 바로 남기는 단순한 구조. 같은 요청을 반복해도 결과는 같음(중복 없음) | 아이템이 많아지면 게시(confirm) 시점으로 옮기기 |
+| 방 저장에 분당 횟수 제한 없음 | 본인 방 하나를 덮어쓰는 것뿐이라 영향이 작음 | 남용이 보이면 기존 rate limit 적용 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

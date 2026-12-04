@@ -147,6 +147,9 @@
 | 메서드 | 경로 | 설명 | 권한 |
 |---|---|---|---|
 | GET | `/users/{handle}/calendar?month=2026-12&category_id=` | 월간 달력 | 🔒 결과는 `can_view`인 사진만 |
+| GET | `/users/{handle}/room` | 내 방 보기: 배치(벽지·바닥·아이템)와 액자 사진 썸네일(보는 사람이 볼 수 있는 사진만). 방을 안 만들었으면 기본 방 | 🔒 기록을 볼 수 있는 사람만(아니면 404) |
+| GET | `/me/room/items` | 방 아이템 목록·열림 여부·최고 연속·기록 수. 조건을 채운 아이템은 이때 열림으로 남김(다시 잠기지 않음) | 🔒 본인 |
+| PUT | `/me/room` | 방 저장. 서버가 다시 검사: 열린 아이템만, 종류별 자리(벽/바닥), 판 안, 30개까지, 액자 사진은 내 게시 사진만 → 아니면 422 `ROOM_INVALID` | 🔒 본인 |
 | GET | `/users/{handle}/recap?month=2026-11` | 월말 모아보기: 그달 기록을 촬영일→올린 순서로 최대 200개(`days`=기록한 날 수, 각 항목 `image_url`·`video_url`·`duration_ms`) | 🔒 동일 |
 | GET | `/users/{handle}/days/{date}` | 날짜 상세 (사진 목록·라벨·카테고리·메모·좋아요 수·댓글 수) | 🔒 동일 |
 | GET | `/users/{handle}/photos?cursor=&limit=20` | 사진 목록 탭 (최근 올린 순, limit 최대 50, 응답의 `next_cursor`로 다음 페이지) | 🔒 동일 |

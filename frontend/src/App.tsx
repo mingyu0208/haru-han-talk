@@ -12,6 +12,7 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RecapPage } from "./pages/RecapPage";
+import { RoomEditPage } from "./pages/RoomEditPage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
 import { StreakPage } from "./pages/StreakPage";
@@ -66,6 +67,7 @@ export function App() {
             <Route path="/streak" element={<StreakPage />} />
             <Route path="/recap/:month" element={<RecapPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
+            <Route path="/me/room" element={<RoomEditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

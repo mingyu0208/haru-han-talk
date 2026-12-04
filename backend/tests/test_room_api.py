@@ -1,0 +1,190 @@
+"""방 아이템 열림·방 보기·저장 API."""
+
+from datetime import date
+
+import pytest
+from sqlalchemy import text
+
+from app.room.catalog import CATALOG, DEFAULT_LAYOUT
+from tests.conftest import run_alembic
+from tests.test_authz_matrix import accept_all, follow
+from tests.test_photos_lifecycle_api import new_photo, published
+from tests.test_photos_upload_api import user
+
+pytestmark = pytest.mark.db
+
+ITEMS = "/api/v1/me/room/items"
+
+
+def items(c, h) -> dict:
+    r = c.get(ITEMS, headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def unlocked_ids(body) -> set[str]:
+    return {i["id"] for i in body["items"] if i["unlocked"]}
+
+
+def streak3_item() -> str:
+    return next(i.id for i in CATALOG.values() if i.unlock == {"best_streak": 3})
+
+
+def set_published(db, pid: str, iso: str) -> None:
+    db.execute(text("UPDATE app.photos SET published_at = :t WHERE id = :i"), {"t": iso, "i": pid})
+    db.commit()
+
+
+def test_items_require_login(auth_client):
+    assert auth_client.get(ITEMS).status_code == 401
+
+
+def test_new_user_has_starter_items(auth_client):
+    h = user(auth_client)
+    body = items(auth_client, h)
+    assert body["best_streak"] == 0 and body["posts"] == 0
+    assert len(unlocked_ids(body)) == 10
+    assert len(body["items"]) == len(CATALOG)
+    locked = next(i for i in body["items"] if not i["unlocked"])
+    assert locked["unlock"] and locked["unlocked_at"] is None
+
+
+def test_unlock_by_best_streak_and_never_relock(auth_client, db, monkeypatch):
+    monkeypatch.setattr("app.api.room.kst_today", lambda: date(2026, 12, 3))
+    h = user(auth_client)
+    pids = [published(auth_client, h) for _ in range(3)]
+    for pid, day in zip(pids, ("01", "02", "03"), strict=True):
+        set_published(db, pid, f"2026-12-{day}T12:00:00+09:00")
+    body = items(auth_client, h)
+    assert body["best_streak"] == 3 and body["posts"] == 3
+    it = next(i for i in body["items"] if i["id"] == streak3_item())
+    assert it["unlocked"] is True and it["unlocked_at"]
+    # 사진을 다 지워도(기록 수 0) 한번 열린 아이템은 그대로
+    for pid in pids:
+        assert auth_client.delete(f"/api/v1/photos/{pid}", headers=h).status_code == 204
+    db.execute(text("UPDATE app.photos SET published_at = NULL"))
+    db.commit()
+    body = items(auth_client, h)
+    assert body["posts"] == 0 and streak3_item() in unlocked_ids(body)
+
+
+def test_migration_0013_roundtrip(db):
+    db.close()
+    run_alembic("downgrade", "0012")
+    run_alembic("upgrade", "head")
+
+
+# ---------- 방 보기·저장 ----------
+
+ME_ROOM = "/api/v1/me/room"
+
+
+def room(c, h, handle="mingyu_01"):
+    return c.get(f"/api/v1/users/{handle}/room", headers=h)
+
+
+def put(c, h, items, wallpaper="wp_mint", floor="fl_wood"):
+    return c.put(ME_ROOM, json={"wallpaper": wallpaper, "floor": floor, "items": items}, headers=h)
+
+
+def it(id_, x, y, photo_id=None, flip=False):
+    return {"id": id_, "x": x, "y": y, "flip": flip, "photo_id": photo_id}
+
+
+def test_default_room(auth_client):
+    h = user(auth_client)
+    r = room(auth_client, h)
+    assert r.status_code == 200 and r.json()["layout"] == DEFAULT_LAYOUT
+    assert r.json()["photos"] == {}
+
+
+def test_save_and_view_room_with_photo(auth_client):
+    h = user(auth_client)
+    pid = published(auth_client, h)
+    r = put(auth_client, h, [it("bed", 1, 4), it("frame_s", 2, 0, pid, flip=True)], "wp_sky")
+    assert r.status_code == 200, r.text
+    body = room(auth_client, h).json()
+    assert body["layout"]["wallpaper"] == "wp_sky"
+    assert body["layout"]["items"] == [it("bed", 1, 4), it("frame_s", 2, 0, pid, flip=True)]
+    assert body["photos"][pid]  # 서명된 썸네일 주소
+
+
+@pytest.mark.parametrize(
+    "items,wallpaper,floor",
+    [
+        ([it("plant", 1, 4)], "wp_mint", "fl_wood"),  # 잠긴 아이템
+        ([it("bed", 1, 1)], "wp_mint", "fl_wood"),  # 가구를 벽 줄에
+        ([it("window", 1, 5)], "wp_mint", "fl_wood"),  # 벽 소품을 바닥에
+        ([it("window", 0, 2)], "wp_mint", "fl_wood"),  # 2칸짜리가 벽 아래로 삐져나옴
+        ([it("bed", 10, 4)], "wp_mint", "fl_wood"),  # 판 밖(x+w>12)
+        ([it("chair", 0, 8 + 1)], "wp_mint", "fl_wood"),  # 판 밖(y)
+        ([it("chair", -1, 4)], "wp_mint", "fl_wood"),
+        ([it("chair", 0, 4)] * 31, "wp_mint", "fl_wood"),  # 31개
+        ([it("nope", 0, 4)], "wp_mint", "fl_wood"),  # 모르는 id
+        ([it("wp_sky", 0, 0)], "wp_mint", "fl_wood"),  # 벽지를 아이템으로
+        ([], "bed", "fl_wood"),  # 벽지 자리에 가구
+        ([], "wp_mint", "wp_sky"),  # 바닥 자리에 벽지
+        ([], "wp_stars", "fl_wood"),  # 잠긴 벽지
+    ],
+)
+def test_invalid_layout_rejected(auth_client, items, wallpaper, floor):
+    h = user(auth_client)
+    assert put(auth_client, h, items, wallpaper, floor).status_code == 422
+
+
+def test_frame_photo_rules(auth_client):
+    other = user(auth_client, "other_02")
+    theirs = published(auth_client, other)
+    h = user(auth_client)
+    draft = new_photo(auth_client, h)
+    mine = published(auth_client, h)
+    assert put(auth_client, h, [it("chair", 0, 4, mine)]).status_code == 422  # 액자 아님
+    assert put(auth_client, h, [it("frame_s", 0, 0, theirs)]).status_code == 422  # 남의 사진
+    assert put(auth_client, h, [it("frame_s", 0, 0, draft)]).status_code == 422  # 임시
+    assert put(auth_client, h, [it("frame_s", 0, 0, "not-a-uuid")]).status_code == 422
+    assert put(auth_client, h, [it("frame_s", 0, 0)]).status_code == 200  # 빈 액자는 됨
+
+
+def test_private_account_room_hidden_from_non_friend(auth_client):
+    owner = user(auth_client, "owner_01")
+    auth_client.patch("/api/v1/me", json={"is_private": True}, headers=owner)
+    viewer = user(auth_client, "viewer_01")
+    assert room(auth_client, viewer, "owner_01").status_code == 404
+    follow(auth_client, viewer, "owner_01")
+    accept_all(auth_client, owner)
+    assert room(auth_client, viewer, "owner_01").status_code == 200
+
+
+def test_blocked_room_404(auth_client):
+    owner = user(auth_client, "owner_01")
+    viewer = user(auth_client, "viewer_01")
+    auth_client.post("/api/v1/users/viewer_01/block", headers=owner)
+    assert room(auth_client, viewer, "owner_01").status_code == 404
+
+
+def test_frame_photo_filtered_by_visibility_and_deletion(auth_client):
+    owner = user(auth_client, "owner_01")
+    secret = published(auth_client, owner, visibility="private")
+    shown = published(auth_client, owner, visibility="public")
+    items = [it("frame_s", 0, 0, secret), it("frame_s", 1, 0, shown)]
+    assert put(auth_client, owner, items).status_code == 200
+    viewer = user(auth_client, "viewer_01")
+    assert set(room(auth_client, viewer, "owner_01").json()["photos"]) == {shown}
+    assert set(room(auth_client, owner, "owner_01").json()["photos"]) == {secret, shown}
+    assert auth_client.delete(f"/api/v1/photos/{shown}", headers=owner).status_code == 204
+    r = room(auth_client, viewer, "owner_01")
+    assert r.status_code == 200 and r.json()["photos"] == {}
+
+
+def test_unknown_saved_item_skipped(auth_client, db):
+    h = user(auth_client)
+    assert put(auth_client, h, [it("bed", 0, 3)]).status_code == 200
+    db.execute(
+        text(
+            "UPDATE app.rooms SET layout = jsonb_set(layout, '{items}', "
+            'layout->\'items\' || \'[{"id": "gone", "x": 0, "y": 4}]\'::jsonb)'
+        )
+    )
+    db.commit()
+    r = room(auth_client, h)
+    assert r.status_code == 200 and [i["id"] for i in r.json()["layout"]["items"]] == ["bed"]
