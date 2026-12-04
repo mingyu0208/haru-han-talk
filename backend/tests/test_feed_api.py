@@ -39,6 +39,17 @@ def test_only_public_published_photos(auth_client):
     assert post["photos"][0]["thumb_url"].startswith("signed://")
 
 
+def test_feed_items_carry_full_media_urls(auth_client):
+    """피드를 화면 가득 넘겨 보려면 썸네일이 아니라 원본·영상 주소가 필요하다."""
+    owner = user(auth_client, "owner_01")
+    viewer = user(auth_client, "viewer_01")
+    publish(auth_client, owner, "public")
+    item = auth_client.get(FEED, headers=viewer).json()["posts"][0]["photos"][0]
+    assert item["image_url"].startswith("signed://")
+    assert item["video_url"] is None
+    assert item["duration_ms"] is None
+
+
 @pytest.mark.parametrize("who_blocks", ["owner", "viewer"])
 def test_blocked_relation_excluded(auth_client, who_blocks):
     owner = user(auth_client, "owner_01")

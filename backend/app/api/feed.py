@@ -34,6 +34,9 @@ class FeedItem(BaseModel):
     id: uuid.UUID
     label: str | None
     thumb_url: str  # 영상이면 첫 화면
+    image_url: str  # 화면 가득 볼 때(영상이면 포스터)
+    video_url: str | None
+    duration_ms: int | None
     media_type: str
 
 
@@ -124,6 +127,9 @@ def public_feed(
                         id=p.id,
                         label=p.label,
                         thumb_url=storage.presign(p.thumb_key),
+                        image_url=storage.presign(p.storage_key),
+                        video_url=storage.presign(p.video_key) if p.video_key else None,
+                        duration_ms=p.duration_ms,
                         media_type=p.media_type,
                     )
                     for p, _ in items[:MAX_PER_POST]

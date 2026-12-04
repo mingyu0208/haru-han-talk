@@ -94,7 +94,7 @@ export type ListPhoto = { id: string; taken_date: string; label: string | null; 
 export type FeedPost = {
   owner: UserRef;
   taken_date: string;
-  photos: { id: string; label: string | null; thumb_url: string; media_type: MediaType }[];
+  photos: { id: string; label: string | null; thumb_url: string; image_url: string; video_url: string | null; duration_ms: number | null; media_type: MediaType }[];
   count: number;
 };
 export type Page<K extends string, T> = { [k in K]: T[] } & { next_cursor: string | null };
