@@ -376,6 +376,28 @@
 | S-3 | 본 기록 조작(미래 시각으로 새 글까지 '봤음') | `until`은 지금으로 자르고, 값은 앞으로만 | `test_seen_only_moves_forward_and_clamps_future` |
 | S-4 | 없는·차단 사용자 확인(존재 여부 탐색) | seen에 없는·차단 handle이면 404 | `test_seen_unknown_or_blocked_404` |
 
+## 내 컴퓨터를 서버로 (Cloudflare Quick Tunnel, 2026-12-04)
+
+안내서: `docs/06-go-live.md`
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| L-1 | 개발용 테스트 데이터·약한 비밀번호가 공개됨 | 공개용은 별도 프로젝트(`haru-live`)·별도 볼륨, `.env.live` 비밀값 자동 생성(48바이트 무작위), `APP_ENV=prod`라 예시 비밀값이면 시작 거부 | `smoke-live.sh`(전용 볼륨), `config.py` 운영 검사 |
+| L-2 | 내 컴퓨터 포트가 인터넷에 열림 | nginx 포트를 열지 않음(`ports: !reset []`), 바깥 접속은 터널이 밖으로 연결해 들어오는 것만 | `smoke-live.sh`(nginx 포트 없음) |
+| L-3 | 터널 뒤에서 모든 접속이 한 IP로 보여 rate limit이 전체에 걸림(한 사람이 모두를 막음) | 공개 모드에서만 `CF-Connecting-IP`를 클라이언트 IP로. 개발 모드는 그대로 접속 주소 | 실행 확인: rate limit 키 해시 ≠ 터널 컨테이너 IP 해시 |
+| L-4 | 공격자에게 API 지도 제공 | 운영 모드에서 `/api/v1/openapi.json`·docs 404 | `smoke-live.sh` |
+| L-5 | 다른 사람 사진이 무료 AI로 전송 | `AI_PROVIDER=disabled` 고정 | `smoke-live.sh` |
+| L-6 | 백업 파일로 개인 정보 유출 | `backups/` git 제외, 권한 077로 생성, 14일 지나면 삭제 | `.gitignore`, `backup-live.sh` |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| Quick Tunnel은 가동 보장 없음·주소 바뀜 | Cloudflare가 시험용으로 제공 | 사람이 늘면 도메인 + Named Tunnel |
+| 컴퓨터가 꺼지거나 디스크가 고장 나면 서비스·데이터 위험 | 집 컴퓨터 한 대 | 매일 백업, 백업을 다른 디스크에도 복사(사용자) |
+| 공개 모드에서 `CF-Connecting-IP`를 믿음 | 같은 Docker 내부망의 다른 컨테이너는 위조 가능 | 내부망에는 우리 컨테이너만 있음. nginx 포트는 밖에 안 엶 |
+| Cloudflare 약관(영상·사진 많이 내보내기 제한) | 무료 CDN 약관 | 사람이 늘면 사진 저장소 이전 검토 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급

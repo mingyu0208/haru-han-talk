@@ -19,3 +19,6 @@ dist/
 .idea/
 .vscode/
 frontend/tsconfig.tsbuildinfo
+
+# 공개 서버 백업(개인 정보 포함)
+backups/
