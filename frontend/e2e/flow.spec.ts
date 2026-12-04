@@ -59,7 +59,9 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   await b.page.getByRole("tab", { name: "달력" }).click();
   const friendCell = b.page.locator(`[data-date="${today}"]`);
   await expect(friendCell.locator("img.thumb")).toBeVisible();
-  await friendCell.click();
+  await friendCell.click(); // 기록한 날 칸 → 그날 사진 스토리 → 그날 기록 보기
+  await expect(b.page.getByTestId("day-story-stage")).toBeVisible();
+  await b.page.getByRole("link", { name: "그날 기록 보기" }).click();
   await expect(b.page.getByTestId("photo-label")).toHaveText("치즈버거");
 
   // 7) 좋아요
@@ -169,15 +171,19 @@ test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋�
 
   const viewer = await newUser(browser, "e2ev", "구경꾼");
   await viewer.page.getByRole("link", { name: "피드" }).click();
-  // 이전 실행의 같은 이름 계정이 남아 있으므로 이번 계정의 아이디로 고른다
-  const post = viewer.page.getByTestId("feed-post").filter({ has: viewer.page.locator(`a[href="/u/${owner.handle}"]`) });
-  await expect(post).toHaveCount(1);
-  await expect(post.getByTestId("slide-count")).toHaveText("1/2");
-  await post.locator(".slides").evaluate((el) => el.scrollTo({ left: el.clientWidth + 8 }));
-  await expect(post.getByTestId("slide-count")).toHaveText("2/2");
-  await expect(post.locator(".cap")).toHaveText("국수");
-  await post.locator(".slides").evaluate((el) => el.scrollTo({ left: 0 }));
-  await post.getByText("한강 러닝").click();
+  // 피드는 화면 가득 한 묶음(한 사람의 하루)씩. 이전 실행 계정이 섞여 있으니 이번 주인이 나올 때까지 넘긴다
+  const owner_ = viewer.page.getByTestId("feed-owner");
+  const stage = viewer.page.getByTestId("feed-stage");
+  await expect(stage).toBeVisible();
+  for (let n = 0; n < 30 && (await owner_.getAttribute("href")) !== `/u/${owner.handle}`; n++) {
+    const box = (await stage.boundingBox())!;
+    await stage.click({ position: { x: box.width - 20, y: box.height / 2 } });
+  }
+  await expect(owner_).toHaveAttribute("href", `/u/${owner.handle}`);
+  // 같은 날 두 장은 한 묶음: 한강 러닝 → 국수
+  await expect(viewer.page.getByText("한강 러닝")).toBeVisible();
+  await expect(viewer.page.getByTestId("feed-bar")).toHaveCount(2);
+  await viewer.page.getByRole("link", { name: "그날 기록 보기" }).click();
   await expect(viewer.page.getByTestId("photo-label")).toHaveText("한강 러닝");
   await expect(viewer.page.getByText("좋아요와 댓글은 친구만 남길 수 있어요")).toBeVisible();
   await expect(viewer.page.getByRole("button", { name: "좋아요" })).toBeDisabled();

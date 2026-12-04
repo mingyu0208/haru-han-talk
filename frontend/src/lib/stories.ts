@@ -14,3 +14,14 @@ export function nextPerson(i: number, n: number, dir: 1 | -1): number | null {
   if (j >= n) return null;
   return Math.max(0, j);
 }
+
+/**
+ * 피드(화면 가득 넘겨 보기)에서 다음·이전 묶음. 다음 묶음이 있으면 {to},
+ * 끝인데 서버에 더 있으면 {load}(불러온 뒤 다음으로), 더 갈 곳이 없으면 null(그 자리에 멈춤).
+ */
+export function feedAdvance(at: number, len: number, hasMore: boolean, dir: 1 | -1): { to: number } | { load: true } | null {
+  const j = at + dir;
+  if (j < 0) return null;
+  if (j < len) return { to: j };
+  return hasMore ? { load: true } : null;
+}

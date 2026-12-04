@@ -421,6 +421,9 @@ img.avatar { object-fit: cover; background: var(--cider-tint); }
 .recap-end .btn.wide { max-width: 320px; }
 .recap-end .btn.ghost { background: transparent; color: #fff; border: 1.5px solid rgba(255, 255, 255, .5); }
 .recap-screen.calm .recap-media { animation: none; }
+/* 피드: 탭 줄은 보이게, 재생 화면은 탭 줄 위까지 */
+.feed-screen { bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--nav-h) + 8px); }
+.feed-owner { color: #fff; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .recap-media { animation: none; } }
 
 /* ---------- 내 방 ---------- */

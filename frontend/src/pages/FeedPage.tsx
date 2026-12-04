@@ -2,71 +2,77 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import type { FeedPost, Page } from "../api/types";
-import { Icon } from "../components/Icon";
-import { Avatar, ErrorBox, Loading, MeButton } from "../components/ui";
+import { StoryPlayer } from "../components/StoryPlayer";
+import { ErrorBox, Loading } from "../components/ui";
 import { shortDay } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
+import { feedAdvance } from "../lib/stories";
+import { reducedMotion } from "../lib/streak";
 
 const enc = encodeURIComponent;
+type FeedPage_ = Page<"posts", FeedPost>;
 
+/**
+ * 피드: 들어오면 바로 전체 공개 기록이 화면 가득. 한 묶음(한 사람의 하루)을 다 보면 다음 묶음,
+ * 옆으로 쓸면 다음·이전 묶음, 끝에 닿으면 다음 쪽을 불러온다. 탭 화면이라 닫기는 없다.
+ */
 export function FeedPage() {
-  const first = useLoad(() => api.get<Page<"posts", FeedPost>>("/feed/public"), []);
+  const first = useLoad(() => api.get<FeedPage_>("/feed/public"), []);
   const [extra, setExtra] = useState<FeedPost[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
-  const next = cursor === undefined ? first.data?.next_cursor : cursor;
+  const [at, setAt] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const next = cursor === undefined ? first.data?.next_cursor ?? null : cursor;
   const posts = [...(first.data?.posts ?? []), ...extra];
+  const post = posts[Math.min(at, posts.length - 1)];
 
-  async function more() {
-    if (!next) return;
-    const r = await api.get<Page<"posts", FeedPost>>(`/feed/public?cursor=${enc(next)}`);
-    setExtra((x) => [...x, ...r.posts]);
-    setCursor(r.next_cursor);
+  async function move(dir: 1 | -1) {
+    const r = feedAdvance(at, posts.length, !!next, dir);
+    if (!r) return;
+    if ("to" in r) { setAt(r.to); return; }
+    if (loading || !next) return;
+    setLoading(true);
+    try {
+      const page = await api.get<FeedPage_>(`/feed/public?cursor=${enc(next)}`);
+      setExtra((x) => [...x, ...page.posts]);
+      setCursor(page.next_cursor);
+      if (page.posts.length) setAt(posts.length);
+    } catch {
+      /* 다음 쪽을 못 받으면 그 자리에 머문다 */
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
-    <div className="screen">
-      <div className="bar"><h1 className="display grow">피드</h1><MeButton /></div>
-      <p className="meta" style={{ marginBottom: 20 }}>모두에게 공개된 기록이에요.</p>
+    <div className={reducedMotion() ? "recap-screen feed-screen calm" : "recap-screen feed-screen"}>
       {first.loading && <Loading />}
       {first.error && <ErrorBox text={errorText(first.error)} />}
-      {first.data && !posts.length && <p className="empty">아직 전체 공개된 기록이 없어요.</p>}
-      {posts.map((p) => <Post key={`${p.owner.handle}/${p.taken_date}`} p={p} />)}
-      {next && <button className="link" onClick={more}>더 보기</button>}
-    </div>
-  );
-}
-
-function Post({ p }: { p: FeedPost }) {
-  const [i, setI] = useState(0);
-  const day = `/u/${enc(p.owner.handle)}/day/${p.taken_date}`;
-  const many = p.photos.length > 1;
-  const cur = p.photos[Math.min(i, p.photos.length - 1)];
-  return (
-    <article className="post" data-testid="feed-post">
-      <Link to={`/u/${enc(p.owner.handle)}`} className="who">
-        <Avatar name={p.owner.display_name} size="sm" />
-        <div className="grow"><b>{p.owner.display_name}</b></div>
-        <span className="meta">{shortDay(p.taken_date)}</span>
-      </Link>
-      {/* 친구가 아니면 날짜 상세에서 보기만 가능(좋아요·댓글은 서버가 거부) */}
-      <div className="slide-wrap">
-        <div className="slides" aria-label={many ? `사진 ${p.photos.length}장, 옆으로 넘겨 보기` : undefined}
-          onScroll={(e) => { const el = e.currentTarget; setI(Math.round(el.scrollLeft / (el.clientWidth + 8))); }}>
-          {p.photos.map((ph, n) => (
-            <Link key={ph.id} to={day} aria-label={many ? `${n + 1}번째 사진 ${ph.label ?? ""}`.trim() : undefined}>
-              <img className="hero-photo" src={ph.thumb_url} alt={ph.label ?? "사진"} loading="lazy" />
-              {ph.media_type === "video" && <span className="play-badge big" aria-label="영상, 눌러서 보기"><Icon name="play" size={22} /></span>}
-            </Link>
-          ))}
-        </div>
-        {many && <span className="slide-count" data-testid="slide-count">{i + 1}/{p.count}</span>}
-      </div>
-      {many && (
-        <div className="dots" aria-hidden>
-          {p.photos.map((ph, n) => <span key={ph.id} className={n === i ? "on" : ""} />)}
-        </div>
+      {first.data && !posts.length && (
+        <div className="recap-end"><p className="recap-big">아직 전체 공개된 기록이 없어요</p></div>
       )}
-      {cur.label && <Link to={day}><p className="cap">{cur.label}</p></Link>}
-    </article>
+      {post && (
+        <StoryPlayer key={`${post.owner.handle}/${post.taken_date}`} items={post.photos} prefix="feed"
+          onDone={() => void move(1)} onBackAtStart={() => void move(-1)} onSwipe={(d) => void move(d)}
+          top={() => (
+            <div className="story-who">
+              <Link to={`/u/${enc(post.owner.handle)}`} data-testid="feed-owner" className="feed-owner"
+                onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                <b>{post.owner.display_name}</b>
+              </Link>
+              <span className="story-time">{shortDay(post.taken_date)}</span>
+            </div>
+          )}
+          bottom={(it) => (
+            <div className="recap-label story-foot">
+              {it.label && <p>{it.label}</p>}
+              <Link to={`/u/${enc(post.owner.handle)}/day/${post.taken_date}`}
+                onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                그날 기록 보기
+              </Link>
+            </div>
+          )} />
+      )}
+    </div>
   );
 }
