@@ -31,7 +31,7 @@
 1. **잠자기 끄기**: 윈도우 설정 → 시스템 → 전원 → 화면·절전 시간 "안 함"(전원 연결 시). 꺼지면 서비스도 멈춘다.
 2. **Docker Desktop 자동 실행**: Docker Desktop 설정 → General → "Start Docker Desktop when you sign in". 컨테이너는 `restart: unless-stopped`라 Docker가 뜨면 같이 뜬다(주소는 새로 받아야 함).
 3. **백업 예약(선택)**: 작업 스케줄러에 하루 한 번 `bash scripts/backup-live.sh`. 백업 파일은 개인 정보가 들어 있으니 다른 곳에 올리지 말 것.
-4. **고정 주소(나중에)**: Cloudflare 가입 + 도메인 구입 → Named Tunnel로 바꾸면 주소가 고정되고 구글·카카오 로그인도 켤 수 있다.
+4. **고정 주소(나중에)**: Cloudflare 가입 + 도메인 구입 → Named Tunnel로 바꾸면 주소가 고정되고 구글·카카오 로그인도 켤 수 있다. 이때 소셜 전용 계정의 탈퇴 본인 확인을 소셜 재로그인으로 바꿀 것(SECURITY.md 회원 관리 남은 위험).
 
 ## 점검한 것 (2026-12-04)
 
