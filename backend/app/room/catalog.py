@@ -72,3 +72,66 @@ def meets(unlock: dict[str, int] | None, best: int, posts: int) -> bool:
     if "best_streak" in unlock:
         return best >= unlock["best_streak"]
     return posts >= unlock.get("posts", 0)
+
+
+def rows_for(kind: str) -> tuple[int, int]:
+    """종류별로 아이템 전체가 들어가야 하는 줄 범위(벽: 0~2, 바닥: 3~8)."""
+    return (0, WALL_ROWS - 1) if kind in ("wall", "frame") else (WALL_ROWS, GRID_H - 1)
+
+
+def validate_layout(layout: dict, unlocked: set[str], own_photo_ids: set) -> list[str]:
+    """방 배치 검사. 오류 문장 목록(비면 통과).
+
+    화면이 막아도 요청을 조작할 수 있으므로 서버가 다시 본다.
+    """
+    errors: list[str] = []
+    for slot in ("wallpaper", "floor"):
+        item = CATALOG.get(layout[slot])
+        if item is None or item.kind != slot:
+            errors.append(f"{slot}: 알 수 없는 아이템")
+        elif item.id not in unlocked:
+            errors.append(f"{slot}: 아직 열리지 않은 아이템")
+    placed = layout["items"]
+    if len(placed) > MAX_ITEMS:
+        errors.append(f"아이템은 {MAX_ITEMS}개까지")
+    for n, p in enumerate(placed):
+        item = CATALOG.get(p["id"])
+        if item is None or item.kind in ("wallpaper", "floor"):
+            errors.append(f"{n}: 알 수 없는 아이템")
+            continue
+        if item.id not in unlocked:
+            errors.append(f"{n}: 아직 열리지 않은 아이템")
+        top, bottom = rows_for(item.kind)
+        x, y = p["x"], p["y"]
+        if not (0 <= x and x + item.w <= GRID_W and top <= y and y + item.h - 1 <= bottom):
+            errors.append(f"{n}: 놓을 수 없는 자리")
+        if p.get("photo_id") is not None:
+            if item.kind != "frame":
+                errors.append(f"{n}: 사진은 액자에만")
+            elif p["photo_id"] not in own_photo_ids:
+                errors.append(f"{n}: 내가 올린 사진만 걸 수 있음")
+    return errors
+
+
+def clean_layout(layout: dict) -> dict:
+    """저장된 배치에서 지금 목록에 없는 아이템은 빼고 보여 준다.
+
+    목록이 바뀌어도 방이 깨지지 않게.
+    """
+
+    def ok(slot: str) -> str:
+        item = CATALOG.get(layout.get(slot, ""))
+        return item.id if item and item.kind == slot else DEFAULT_LAYOUT[slot]
+
+    items = [
+        {
+            "id": p["id"],
+            "x": p.get("x", 0),
+            "y": p.get("y", 0),
+            "flip": bool(p.get("flip", False)),
+            "photo_id": p.get("photo_id"),
+        }
+        for p in layout.get("items", [])
+        if p.get("id") in CATALOG and CATALOG[p["id"]].kind not in ("wallpaper", "floor")
+    ]
+    return {"wallpaper": ok("wallpaper"), "floor": ok("floor"), "items": items}

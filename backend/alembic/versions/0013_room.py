@@ -1,6 +1,7 @@
 """내 방 꾸미기: 방 배치, 열린 아이템
 
-- rooms.layout: 벽지·바닥·놓인 아이템(JSON). 모양 검사는 서버 코드(app/room/catalog.py)가 저장 전에 한다
+- rooms.layout: 벽지·바닥·놓인 아이템(JSON). 모양 검사는 저장 전에 서버 코드가 한다
+  (app/room/catalog.py)
 - room_unlocks: 한번 열린 아이템은 다시 잠기지 않게 남겨 둔다(사진을 지워 기록 수가 줄어도 유지)
 
 Revision ID: 0013
