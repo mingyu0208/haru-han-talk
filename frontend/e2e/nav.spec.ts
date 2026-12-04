@@ -17,7 +17,10 @@ test("탭은 아이콘만, 올리기는 달력에, 모아보기는 없다", asyn
   await expect(page).toHaveURL(/\/notifications$/);
   await dock.getByRole("link", { name: "달력" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(dock.getByRole("link")).toHaveCount(4);
+  await dock.getByRole("link", { name: /대화/ }).click();
+  await expect(page).toHaveURL(/\/chats$/);
+  await dock.getByRole("link", { name: "달력" }).click();
+  await expect(dock.getByRole("link")).toHaveCount(5);
   await expect(page.locator('a[href="/friends"]')).toHaveCount(0);
 
   await expect(page.getByText("모아보기")).toHaveCount(0);

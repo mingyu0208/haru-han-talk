@@ -157,3 +157,22 @@ export type AdminPhoto = {
 };
 export type AdminUserDetail = { user: AdminUser; photos: AdminPhoto[] };
 export type AuditItem = { at: string; admin_handle: string; action: string; target_handle: string };
+
+// 친구 메신저
+export type ChatSummary = {
+  handle: string;
+  display_name: string;
+  avatar_url: string | null;
+  last: { body: string | null; has_photo: boolean; at: string; mine: boolean } | null;
+  unread: number;
+  can_send: boolean;
+};
+export type ChatMessage = {
+  id: string;
+  mine: boolean;
+  body: string | null;
+  image_url: string | null;
+  thumb_url: string | null;
+  at: string;
+  read: boolean;
+};
