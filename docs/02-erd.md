@@ -23,6 +23,7 @@ erDiagram
     users ||--o| rooms : "내 방"
     users ||--o{ room_unlocks : "열린 아이템"
     users ||--o{ story_views : "스토리 본 기록"
+    users |o--o{ admin_audit : "관리자 열람(SET NULL)"
 
     users {
         uuid id PK
@@ -51,6 +52,15 @@ erDiagram
         uuid user_id PK "FK CASCADE"
         jsonb layout "벽지·바닥·아이템 — 저장 전 서버가 검사(app/room/catalog.py)"
         timestamptz updated_at
+    }
+    admin_audit {
+        bigint id PK
+        uuid admin_id "FK SET NULL"
+        string admin_handle "탈퇴 뒤에도 남게 글자로"
+        string action "view_user"
+        uuid target_user_id "FK SET NULL"
+        string target_handle
+        timestamptz at
     }
     story_views {
         uuid viewer_id PK "FK CASCADE"

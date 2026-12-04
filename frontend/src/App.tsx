@@ -13,6 +13,7 @@ import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RecapPage } from "./pages/RecapPage";
 import { StoriesPage } from "./pages/StoriesPage";
+import { AdminPage, AdminUserPage } from "./pages/AdminPage";
 import { RoomEditPage } from "./pages/RoomEditPage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
@@ -68,6 +69,8 @@ export function App() {
             <Route path="/streak" element={<StreakPage />} />
             <Route path="/recap/:month" element={<RecapPage />} />
             <Route path="/stories" element={<StoriesPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/u/:handle" element={<AdminUserPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
             <Route path="/me/room" element={<RoomEditPage />} />
           </Route>

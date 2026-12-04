@@ -6,6 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     CHAR,
     REAL,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -262,3 +263,22 @@ class StoryView(Base):
         UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), primary_key=True
     )
     seen_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AdminAudit(Base):
+    """관리자 열람 기록. 아이디를 글자로도 남겨 탈퇴 뒤에도 남는다."""
+
+    __tablename__ = "admin_audit"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    admin_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="SET NULL")
+    )
+    admin_handle: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(20))
+    target_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="SET NULL")
+    )
+    target_handle: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,6 +1,7 @@
 """내 정보·받은 팔로우 요청·친구 목록·팔로워·차단 목록.  docs/03-api.md 2·7절"""
 
 import base64
+import logging
 import unicodedata
 import uuid
 from datetime import UTC, datetime
@@ -11,8 +12,10 @@ from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
+from app.api.admin import is_admin
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.api.photos import process_uploads
+from app.auth.passwords import verify_password
 from app.authz import blocked_between
 from app.core.errors import AppError
 from app.core.time import kst_today
@@ -20,6 +23,7 @@ from app.models import Block, Friendship, Notification, Photo, User
 from app.notify import notify
 from app.streak import compute_streak, published_days
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/me", tags=["me"])
 
 LIST_LIMIT = 500  # shortcut: 목록은 최대 500명까지 한 번에, 친구가 많아지면 커서 페이지네이션
@@ -34,6 +38,8 @@ class MeOut(BaseModel):
     avatar_url: str | None
     reminders_enabled: bool
     recap_seen_month: str | None
+    is_admin: bool  # ADMIN_USER_IDS 에 있으면 관리 메뉴가 보인다
+    has_password: bool  # 소셜 로그인 전용이면 False(탈퇴 확인을 아이디로)
 
 
 YearMonth = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", strict=True)]
@@ -109,12 +115,58 @@ def _me_out(request: Request, u: User) -> MeOut:
         reminders_enabled=u.reminders_enabled,
         recap_seen_month=u.recap_seen_month,
         avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
+        is_admin=is_admin(request, u),
+        has_password=u.password_hash is not None,
     )
 
 
 @router.get("", response_model=MeOut)
 def get_me(request: Request, me: User = Depends(get_current_user)):
     return _me_out(request, me)
+
+
+class WithdrawIn(BaseModel):
+    """본인 확인: 비밀번호. 소셜 로그인 전용 계정(비밀번호 없음)은 자기 아이디."""
+
+    password: Annotated[str | None, Field(max_length=256)] = None
+    handle: Annotated[str | None, Field(max_length=64)] = None
+
+
+@router.delete("", status_code=204)
+def withdraw(
+    body: WithdrawIn,
+    request: Request,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """회원 탈퇴: 사진·영상·프로필 사진 파일을 지우고 사용자 행을 지운다.
+
+    사진·좋아요·댓글·알림·팔로우·차단·방·스토리 본 기록·토큰은
+    DB의 ON DELETE CASCADE로 함께 지워진다.
+    아이디는 다시 쓸 수 있게 된다. 관리자 열람 기록은 아이디 글자로 남는다(SET NULL).
+    """
+    enforce_rate_limit(request, [(f"withdraw:{me.id}", 5, 3600)])
+    if me.password_hash:
+        ok = body.password is not None and verify_password(me.password_hash, body.password)
+    else:
+        ok = body.handle == me.handle
+    if not ok:
+        raise AppError(401, "WITHDRAW_CONFIRM_FAILED", "본인 확인에 실패했어요.")
+
+    keys = [me.avatar_key] if me.avatar_key else []
+    for p in db.execute(
+        select(Photo.storage_key, Photo.thumb_key, Photo.video_key).where(Photo.owner_id == me.id)
+    ):
+        keys += [k for k in p if k]
+    db.delete(me)
+    db.commit()
+    storage = request.app.state.storage
+    for key in keys:  # 개인정보: 파일까지 지운다. 실패해도 계정 삭제는 끝난 상태
+        try:
+            storage.delete(key)
+        except Exception:
+            log.exception("탈퇴 회원 파일 정리 실패 key=%s", key)
+    return Response(status_code=204)
 
 
 class StreakOut(BaseModel):

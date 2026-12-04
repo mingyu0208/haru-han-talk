@@ -376,6 +376,47 @@
 | S-3 | 본 기록 조작(미래 시각으로 새 글까지 '봤음') | `until`은 지금으로 자르고, 값은 앞으로만 | `test_seen_only_moves_forward_and_clamps_future` |
 | S-4 | 없는·차단 사용자 확인(존재 여부 탐색) | seen에 없는·차단 handle이면 404 | `test_seen_unknown_or_blocked_404` |
 
+## 내 컴퓨터를 서버로 (Cloudflare Quick Tunnel, 2026-12-04)
+
+안내서: `docs/06-go-live.md`
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| L-1 | 개발용 테스트 데이터·약한 비밀번호가 공개됨 | 공개용은 별도 프로젝트(`haru-live`)·별도 볼륨, `.env.live` 비밀값 자동 생성(48바이트 무작위), `APP_ENV=prod`라 예시 비밀값이면 시작 거부 | `smoke-live.sh`(전용 볼륨), `config.py` 운영 검사 |
+| L-2 | 내 컴퓨터 포트가 인터넷에 열림 | nginx 포트를 열지 않음(`ports: !reset []`), 바깥 접속은 터널이 밖으로 연결해 들어오는 것만 | `smoke-live.sh`(nginx 포트 없음) |
+| L-3 | 터널 뒤에서 모든 접속이 한 IP로 보여 rate limit이 전체에 걸림(한 사람이 모두를 막음) | 공개 모드에서만 `CF-Connecting-IP`를 클라이언트 IP로. 개발 모드는 그대로 접속 주소 | 실행 확인: rate limit 키 해시 ≠ 터널 컨테이너 IP 해시 |
+| L-4 | 공격자에게 API 지도 제공 | 운영 모드에서 `/api/v1/openapi.json`·docs 404 | `smoke-live.sh` |
+| L-5 | 다른 사람 사진이 무료 AI로 전송 | `AI_PROVIDER=disabled` 고정 | `smoke-live.sh` |
+| L-6 | 백업 파일로 개인 정보 유출 | `backups/` git 제외, 권한 077로 생성, 14일 지나면 삭제 | `.gitignore`, `backup-live.sh` |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| Quick Tunnel은 가동 보장 없음·주소 바뀜 | Cloudflare가 시험용으로 제공 | 사람이 늘면 도메인 + Named Tunnel |
+| 컴퓨터가 꺼지거나 디스크가 고장 나면 서비스·데이터 위험 | 집 컴퓨터 한 대 | 매일 백업, 백업을 다른 디스크에도 복사(사용자) |
+| 공개 모드에서 `CF-Connecting-IP`를 믿음 | 같은 Docker 내부망의 다른 컨테이너는 위조 가능 | 내부망에는 우리 컨테이너만 있음. nginx 포트는 밖에 안 엶 |
+| Cloudflare 약관(영상·사진 많이 내보내기 제한) | 무료 CDN 약관 | 사람이 늘면 사진 저장소 이전 검토 |
+
+## 회원 관리: 관리자 메뉴·회원 탈퇴 (2026-12-04)
+
+설계: `docs/superpowers/specs/2026-12-04-admin-design.md`. 사용자 결정: 관리자는 모든 기록을 볼 수 있음, 회원에게 따로 알리지 않음("혼자 테스트용"), 열람 기록은 관리자가 볼 수 있게.
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| A-1 | 관리자가 아닌 사람이 관리 API를 쓰거나 존재를 알아냄 | 관리자 = 서버 환경변수 `ADMIN_USER_IDS`(회원 고유번호 UUID, 기본 비어 있음, 화면·API로 못 바꿈). 아이디가 아니라 고유번호라 관리자가 탈퇴한 뒤 같은 아이디로 가입해도 권한 없음. 아니면 모든 `/admin/*` 404, 화면 메뉴도 안 보임 | `test_non_admin_gets_404_everywhere`, `test_admin_off_by_default`, `test_admin_handle_reused_after_withdrawal_is_not_admin`, E2E |
+| A-2 | 관리자의 비공개 기록 열람이 흔적 없이 일어남 | 회원 상세를 볼 때마다 `admin_audit`(관리자·대상·시각), 회원이 탈퇴해도 아이디 글자로 남음 | `test_admin_detail_shows_every_record_and_is_audited`, `test_audit_survives_withdrawal` |
+| A-3 | 탈퇴했는데 사진 파일·기록이 남음 | 파일(사진·썸네일·영상·프로필 사진)을 저장소에서 삭제, 사용자 행 삭제로 나머지 CASCADE | `test_withdraw_removes_files_rows_and_tokens` |
+| A-4 | 훔친 토큰으로 남의 계정 탈퇴 | 비밀번호 재확인(소셜 전용은 아이디 입력), 시간당 5회 | `test_wrong_password_401_and_nothing_deleted`, `test_social_only_account_confirms_with_handle` |
+| A-5 | 회원 검색어로 LIKE 와일드카드 남용 | `%`·`_`·`\` 이스케이프, 20자 제한, 관리자만 | 코드 검토(`admin.py`) |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 관리자가 모든 기록을 볼 수 있다는 사실을 회원이 모름 | 사용자 결정(혼자 테스트용) | 다른 사람이 실제로 쓰기 시작하면 안내 여부 다시 판단 |
+| 탈퇴 중 파일 삭제가 실패하면 고아 파일이 남음 | 계정 삭제를 먼저 끝내고 파일은 이어서 지움(로그 남김) | 기존 "저장소 고아 파일 정리 작업" 후속 과제와 함께 |
+
 ## AI 공급자
 
 - 선택: Gemini API 무료 등급
