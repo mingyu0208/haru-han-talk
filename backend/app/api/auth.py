@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
@@ -35,6 +35,10 @@ COOKIE_NAME = "refresh_token"
 COOKIE_PATH = "/api/v1/auth"  # 인증 API에만 전송 → 다른 API 요청에는 리프레시 토큰이 실리지 않음
 
 MINUTE, HOUR = 60, 3600
+
+# 재발급 응답이 도중에 끊기면(새로고침·터널 끊김) 브라우저에는 이미 교체된 옛 쿠키가 남는다.
+# 교체 직후 이 시간 안에 옛 토큰이 다시 오면 탈취로 보지 않고 한 번 더 교체해 준다.
+REUSE_GRACE = timedelta(seconds=10)
 
 
 # ---------- 요청/응답 형식 ----------
@@ -122,6 +126,15 @@ def set_refresh_cookie(response: Response, raw: str) -> None:
         secure=True,  # HTTPS로만 전송 (localhost는 브라우저가 예외 허용)
         samesite="strict",  # 다른 사이트에서 시작된 요청에는 쿠키를 싣지 않음 (CSRF 1차 방어)
     )
+
+
+def _revoke_family(db: Session, family_id: uuid.UUID, now: datetime) -> int:
+    """로그인 1회분(가족)의 살아 있는 토큰을 모두 폐기하고 폐기한 개수를 돌려준다."""
+    return db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    ).rowcount
 
 
 def _clear_cookie(response: Response) -> None:
@@ -221,20 +234,23 @@ def refresh(request: Request, db: Session = Depends(get_db)):
     if token.revoked_at is not None:
         # 이미 교체(또는 로그아웃)된 토큰이 다시 왔다 = 탈취 의심.
         # 공격자와 정상 사용자 중 누가 최신 토큰을 갖고 있는지 알 수 없으므로 가족 전체를 폐기한다.
-        db.execute(
-            update(RefreshToken)
-            .where(RefreshToken.family_id == token.family_id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=now)
-        )
-        db.commit()
-        return _refresh_error(request, "REFRESH_TOKEN_REUSED")
+        #
+        # 예외(REUSE_GRACE): 방금 교체된 토큰이고 가족이 아직 살아 있으면 끊긴 응답의 재시도로 본다.
+        # 이때도 살아 있던 토큰은 폐기하고 새것 하나만 준다. 유효한 토큰은 언제나 하나뿐이라,
+        # 공격자가 이 틈을 쓰더라도 상대가 다음에 재발급할 때 재사용으로 드러나 둘 다 끊긴다.
+        # 로그아웃·탈취 탐지로 끝난 가족은 살아 있는 토큰이 없으므로 되살아나지 않는다.
+        alive = _revoke_family(db, token.family_id, now)
+        if not (alive and now - token.revoked_at <= REUSE_GRACE):
+            db.commit()
+            return _refresh_error(request, "REFRESH_TOKEN_REUSED")
 
     user = db.get(User, token.user_id)
     if token.expires_at <= now or user is None or user.deleted_at is not None:
         db.rollback()
         return _refresh_error(request, "UNAUTHORIZED")
 
-    token.revoked_at = now  # 교체: 쓴 토큰은 즉시 폐기
+    if token.revoked_at is None:
+        token.revoked_at = now  # 교체: 쓴 토큰은 즉시 폐기
     return _issue_tokens(request, db, user, family_id=token.family_id)
 
 
@@ -242,16 +258,52 @@ def refresh(request: Request, db: Session = Depends(get_db)):
 def logout(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     raw = request.cookies.get(COOKIE_NAME)
     if raw:
-        db.execute(
-            update(RefreshToken)
-            .where(
+        family = db.scalar(
+            select(RefreshToken.family_id).where(
                 RefreshToken.token_hash == hash_refresh_token(raw),
                 RefreshToken.user_id == user.id,  # 남의 토큰은 건드리지 않음
-                RefreshToken.revoked_at.is_(None),
             )
-            .values(revoked_at=_now())
         )
-        db.commit()
+        if family is not None:
+            # 쿠키의 토큰 하나가 아니라 로그인 1회분 전체를 끝낸다(REUSE_GRACE로 되살아나지 않게)
+            _revoke_family(db, family, _now())
+            db.commit()
     response = Response(status_code=204)
     _clear_cookie(response)
     return response
+
+
+class PasswordChangeIn(BaseModel):
+    current: str = Field(max_length=256)
+    new: str = Field(max_length=256)  # 정책 검사는 check_password_policy
+
+
+@router.post("/password", response_model=TokenOut)
+def change_password(
+    body: PasswordChangeIn,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """비밀번호 바꾸기. 성공하면 모든 기기의 로그인을 끊고 이 기기에만 새 토큰을 준다.
+
+    현재 비밀번호가 틀리면 401이 아니라 400: 화면이 '로그인 만료'로 오해해 재발급하지 않게.
+    """
+    enforce_rate_limit(request, [(f"pwchange:{user.id}", 5, 15 * MINUTE)])
+    if user.password_hash is None:
+        raise AppError(400, "NO_PASSWORD", "소셜 로그인 계정에는 비밀번호가 없습니다.")
+    if not verify_password(user.password_hash, body.current):
+        raise AppError(400, "WRONG_PASSWORD", "현재 비밀번호가 올바르지 않습니다.")
+    try:
+        check_password_policy(body.new, handle=user.handle)
+    except PasswordPolicyError as e:
+        raise AppError(
+            422, "WEAK_PASSWORD", "더 안전한 비밀번호를 사용해 주세요.", reason=e.reason
+        ) from None
+    user.password_hash = hash_password(body.new)
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=_now())
+    )
+    return _issue_tokens(request, db, user, family_id=uuid.uuid4())  # commit 포함

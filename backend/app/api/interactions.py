@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
+from app.api.users import avatar_url
 from app.authz import blocked_between, can_interact, visible_photos
 from app.core.cursor import decode_cursor, encode_cursor
 from app.core.errors import AppError
@@ -123,6 +124,7 @@ class CommentIn(BaseModel):
 class Author(BaseModel):
     handle: str
     display_name: str
+    avatar_url: str | None
 
 
 class CommentOut(BaseModel):
@@ -138,10 +140,12 @@ class CommentPage(BaseModel):
     next_cursor: str | None
 
 
-def _comment_out(c: Comment, u: User) -> CommentOut:
+def _comment_out(request: Request, c: Comment, u: User) -> CommentOut:
     return CommentOut(
         id=c.id,
-        author=Author(handle=u.handle, display_name=u.display_name),
+        author=Author(
+            handle=u.handle, display_name=u.display_name, avatar_url=avatar_url(request, u)
+        ),
         body=None if c.deleted_at else c.body,
         deleted=c.deleted_at is not None,
         created_at=c.created_at,
@@ -151,6 +155,7 @@ def _comment_out(c: Comment, u: User) -> CommentOut:
 @router.get("/photos/{photo_id}/comments", response_model=CommentPage)
 def list_comments(
     photo_id: uuid.UUID,
+    request: Request,
     cursor: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=20, ge=1, le=50),
     viewer: User = Depends(get_current_user),
@@ -168,7 +173,7 @@ def list_comments(
     rows = db.execute(q.order_by(Comment.created_at, Comment.id).limit(limit + 1)).all()
     page = rows[:limit]
     nxt = encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
-    return CommentPage(comments=[_comment_out(c, u) for c, u in page], next_cursor=nxt)
+    return CommentPage(comments=[_comment_out(request, c, u) for c, u in page], next_cursor=nxt)
 
 
 @router.post("/photos/{photo_id}/comments", status_code=201, response_model=CommentOut)
@@ -186,7 +191,7 @@ def add_comment(
     db.flush()
     notify(db, ph.owner_id, viewer.id, "comment", photo_id=ph.id, comment_id=c.id)
     db.commit()
-    return _comment_out(c, viewer)
+    return _comment_out(request, c, viewer)
 
 
 @router.delete("/comments/{comment_id}", status_code=204)

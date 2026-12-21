@@ -232,11 +232,69 @@ def test_refresh_rotates_token(auth_client, db):
     assert revoked is not None
 
 
+def age_revoked(db, seconds: int = 11):
+    """교체된 지 seconds초가 지난 것으로 만든다(기다리지 않으려고)."""
+    db.execute(
+        text(
+            "UPDATE app.refresh_tokens SET revoked_at = revoked_at - make_interval(secs => :s)"
+            " WHERE revoked_at IS NOT NULL"
+        ),
+        {"s": seconds},
+    )
+    db.commit()
+
+
+def alive_tokens(db) -> int:
+    q = "SELECT count(*) FROM app.refresh_tokens WHERE revoked_at IS NULL"
+    n = db.execute(text(q)).scalar_one()
+    db.rollback()
+    return n
+
+
+def test_lost_refresh_response_can_be_retried(auth_client, db):
+    """새로고침으로 재발급 응답을 못 받아 옛 쿠키로 바로 다시 와도 로그인이 유지된다."""
+    old = logged_in(auth_client)
+    assert refresh(auth_client, old).status_code == 200  # 이 응답(새 쿠키)을 못 받았다고 친다
+    retry = refresh(auth_client, old)
+    assert retry.status_code == 200
+    assert alive_tokens(db) == 1  # 유효한 토큰은 여전히 하나
+    assert refresh(auth_client, retry.cookies["refresh_token"]).status_code == 200
+
+
+def test_theft_inside_grace_is_still_detected(auth_client, db):
+    """10초 안에 훔친 토큰을 써도 진짜 사용자의 다음 재발급에서 드러나 둘 다 끊긴다."""
+    stolen = logged_in(auth_client)
+    victim = refresh(auth_client, stolen).cookies["refresh_token"]
+    thief = refresh(auth_client, stolen).cookies["refresh_token"]
+    age_revoked(db)
+    assert refresh(auth_client, victim).json()["error"]["code"] == "REFRESH_TOKEN_REUSED"
+    assert refresh(auth_client, thief).status_code == 401
+    assert alive_tokens(db) == 0
+
+
+def test_logged_out_session_is_not_revived_by_grace(auth_client, db):
+    signup(auth_client)
+    r = login(auth_client)
+    old = r.cookies["refresh_token"]
+    new = refresh(auth_client, old).cookies["refresh_token"]
+    # 쿠키가 옛것으로 남은 채 로그아웃해도 새 토큰까지 끝난다
+    auth_client.cookies.clear()
+    out = auth_client.post(
+        "/api/v1/auth/logout",
+        headers={**bearer(r.json()["access_token"]), "Cookie": f"refresh_token={old}"},
+    )
+    assert out.status_code == 204
+    assert alive_tokens(db) == 0
+    assert refresh(auth_client, old).status_code == 401
+    assert refresh(auth_client, new).status_code == 401
+
+
 def test_reused_refresh_token_revokes_whole_family(auth_client, db):
     """완료 기준 3"""
     stolen = logged_in(auth_client)
     rotated = refresh(auth_client, stolen).cookies["refresh_token"]
 
+    age_revoked(db)  # 끊긴 응답의 재시도로 봐 주는 10초가 지난 뒤
     # 공격자가 이미 쓰인(교체된) 토큰을 다시 쓴다
     r = refresh(auth_client, stolen)
     assert r.status_code == 401
@@ -250,11 +308,12 @@ def test_reused_refresh_token_revokes_whole_family(auth_client, db):
     assert alive == 0
 
 
-def test_reuse_detection_does_not_touch_other_sessions(auth_client):
+def test_reuse_detection_does_not_touch_other_sessions(auth_client, db):
     stolen = logged_in(auth_client)
     other_session = login(auth_client).cookies["refresh_token"]  # 다른 기기 로그인 = 다른 가족
     refresh(auth_client, stolen)
-    refresh(auth_client, stolen)  # 재사용 → 첫 가족만 폐기
+    age_revoked(db)
+    assert refresh(auth_client, stolen).status_code == 401  # 재사용 → 첫 가족만 폐기
     assert refresh(auth_client, other_session).status_code == 200
 
 

@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, case, func, not_, or_, select, tuple_, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
@@ -123,7 +124,7 @@ def list_chats(
         select(ChatMessage, partner.label("partner"))
         .where(mine)
         .order_by(partner, ChatMessage.created_at.desc(), ChatMessage.id.desc())
-        .distinct(partner)
+        .ext(distinct_on(partner))
     ).all()
     last_by = {p: m for m, p in lasts}
     unread = dict(

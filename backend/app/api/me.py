@@ -88,6 +88,7 @@ class MeIn(BaseModel):
 class UserRef(BaseModel):
     handle: str
     display_name: str
+    avatar_url: str | None
 
 
 class UserList(BaseModel):
@@ -98,11 +99,20 @@ class RequestOut(BaseModel):
     id: uuid.UUID
     handle: str
     display_name: str
+    avatar_url: str | None
     created_at: datetime
 
 
 class RequestList(BaseModel):
     requests: list[RequestOut]
+
+
+def _avatar(request: Request, key: str | None) -> str | None:
+    return request.app.state.storage.presign(key) if key else None
+
+
+def _ref(request: Request, handle: str, name: str, avatar_key: str | None) -> UserRef:
+    return UserRef(handle=handle, display_name=name, avatar_url=_avatar(request, avatar_key))
 
 
 def _me_out(request: Request, u: User) -> MeOut:
@@ -114,7 +124,7 @@ def _me_out(request: Request, u: User) -> MeOut:
         is_private=u.is_private,
         reminders_enabled=u.reminders_enabled,
         recap_seen_month=u.recap_seen_month,
-        avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
+        avatar_url=_avatar(request, u.avatar_key),
         is_admin=is_admin(request, u),
         has_password=u.password_hash is not None,
     )
@@ -251,9 +261,13 @@ def remove_avatar(
 
 
 @router.get("/follow-requests", response_model=RequestList)
-def follow_requests(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def follow_requests(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
     rows = db.execute(
-        select(Friendship.id, User.handle, User.display_name, Friendship.created_at)
+        select(
+            Friendship.id, User.handle, User.display_name, User.avatar_key, Friendship.created_at
+        )
         .join(User, User.id == Friendship.follower_id)
         .where(
             Friendship.followee_id == me.id,
@@ -264,7 +278,10 @@ def follow_requests(me: User = Depends(get_current_user), db: Session = Depends(
         .limit(LIST_LIMIT)
     )
     return RequestList(
-        requests=[RequestOut(id=i, handle=h, display_name=d, created_at=c) for i, h, d, c in rows]
+        requests=[
+            RequestOut(id=i, handle=h, display_name=d, avatar_url=_avatar(request, a), created_at=c)
+            for i, h, d, a, c in rows
+        ]
     )
 
 
@@ -286,7 +303,10 @@ def _my_request(db: Session, me: User, request_id: uuid.UUID) -> Friendship:
 
 @router.post("/follow-requests/{request_id}/accept", response_model=UserRef)
 def accept(
-    request_id: uuid.UUID, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+    request_id: uuid.UUID,
+    request: Request,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     f = _my_request(db, me, request_id)
     f.status = "accepted"
@@ -294,7 +314,7 @@ def accept(
     notify(db, f.follower_id, me.id, "follow_accepted")
     follower = db.get(User, f.follower_id)
     db.commit()
-    return UserRef(handle=follower.handle, display_name=follower.display_name)
+    return _ref(request, follower.handle, follower.display_name, follower.avatar_key)
 
 
 @router.post("/follow-requests/{request_id}/reject", status_code=204)
@@ -306,25 +326,29 @@ def reject(
     return Response(status_code=204)
 
 
-def _users(db: Session, join_col, where_col, me: User) -> UserList:
+def _users(request: Request, db: Session, join_col, where_col, me: User) -> UserList:
     rows = db.execute(
-        select(User.handle, User.display_name)
+        select(User.handle, User.display_name, User.avatar_key)
         .join(Friendship, join_col == User.id)
         .where(where_col == me.id, Friendship.status == "accepted", User.deleted_at.is_(None))
         .order_by(User.handle)
         .limit(LIST_LIMIT)
     )
-    return UserList(users=[UserRef(handle=h, display_name=d) for h, d in rows])
+    return UserList(users=[_ref(request, *r) for r in rows])
 
 
 @router.get("/following", response_model=UserList)
-def following(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _users(db, Friendship.followee_id, Friendship.follower_id, me)
+def following(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    return _users(request, db, Friendship.followee_id, Friendship.follower_id, me)
 
 
 @router.get("/followers", response_model=UserList)
-def followers(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _users(db, Friendship.follower_id, Friendship.followee_id, me)
+def followers(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    return _users(request, db, Friendship.follower_id, Friendship.followee_id, me)
 
 
 @router.delete("/followers/{handle}", status_code=204)
@@ -343,15 +367,15 @@ def remove_follower(
 
 
 @router.get("/blocks", response_model=UserList)
-def blocks(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def blocks(request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.execute(
-        select(User.handle, User.display_name)
+        select(User.handle, User.display_name, User.avatar_key)
         .join(Block, Block.blocked_id == User.id)
         .where(Block.blocker_id == me.id, User.deleted_at.is_(None))
         .order_by(User.handle)
         .limit(LIST_LIMIT)
     )
-    return UserList(users=[UserRef(handle=h, display_name=d) for h, d in rows])
+    return UserList(users=[_ref(request, *r) for r in rows])
 
 
 # ---------- 알림 ----------
@@ -390,6 +414,7 @@ def _visible_notifications(me: User):
 
 @router.get("/notifications", response_model=NotificationPage)
 def notifications(
+    request: Request,
     cursor: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=20, ge=1, le=50),
     me: User = Depends(get_current_user),
@@ -422,7 +447,7 @@ def notifications(
             NotificationOut(
                 id=n.id,
                 type=n.type,
-                actor=UserRef(handle=u.handle, display_name=u.display_name),
+                actor=_ref(request, u.handle, u.display_name, u.avatar_key),
                 photo_id=n.photo_id,
                 comment_id=n.comment_id,
                 read=n.read_at is not None,

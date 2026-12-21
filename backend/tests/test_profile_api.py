@@ -6,7 +6,7 @@
 
 import pytest
 
-from tests.test_authz_matrix import make_relation, publish, seen_by_action
+from tests.test_authz_matrix import accept_all, follow, make_relation, publish, seen_by_action
 from tests.test_image_processing import jpeg_with_exif
 from tests.test_photos_upload_api import user
 
@@ -191,3 +191,25 @@ def test_avatar_rate_limited(auth_client):
     h = user(auth_client, "me_user_1")
     codes = [put_avatar(auth_client, h, jpeg_with_exif(taken=None)).status_code for _ in range(21)]
     assert codes[:20] == [200] * 20 and codes[20] == 429
+
+
+def test_avatar_url_in_people_lists_comments_and_notifications(auth_client):
+    """친구 목록·받은 요청·알림·댓글에도 프로필 사진 주소가 같이 온다(없으면 null)."""
+    a, b = user(auth_client, "alice_01"), user(auth_client, "bob_01")
+    assert put_avatar(auth_client, a, jpeg_with_exif(taken=None)).status_code == 200
+    pic = publish(auth_client, b, "public")
+
+    follow(auth_client, a, "bob_01")
+    req = auth_client.get(f"{API}/me/follow-requests", headers=b).json()["requests"][0]
+    assert req["avatar_url"].startswith("signed://")
+    accept_all(auth_client, b)
+    c = auth_client.post(f"{API}/photos/{pic}/comments", json={"body": "안녕"}, headers=a).json()
+    assert c["author"]["avatar_url"].startswith("signed://")
+
+    def first(path, key, h):
+        return auth_client.get(f"{API}{path}", headers=h).json()[key][0]
+
+    assert first(f"/photos/{pic}/comments", "comments", b)["author"]["avatar_url"]
+    assert first("/me/followers", "users", b)["avatar_url"].startswith("signed://")
+    assert first("/me/following", "users", a)["avatar_url"] is None  # bob은 사진 없음
+    assert first("/me/notifications", "notifications", b)["actor"]["avatar_url"]
