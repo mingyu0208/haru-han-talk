@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api } from "../api/client";
 import type { Profile, Room, Streak } from "../api/types";
@@ -6,8 +5,7 @@ import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { ErrorBox, Loading } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
-import { blocksOf, RoomView } from "../room/RoomView";
-import { Walker } from "../room/Walker";
+import { RoomView } from "../room/RoomView";
 
 const enc = encodeURIComponent;
 
@@ -21,8 +19,6 @@ export function RoomPage() {
   const room = useLoad(() => api.get<Room>(`/users/${enc(handle)}/room`), [handle]);
   const who = useLoad(() => api.get<Profile>(`/users/${enc(handle)}`), [handle]);
   const streak = useLoad(() => (mine ? api.get<Streak>("/me/streak") : Promise.resolve(null)), [mine]);
-  const layout = room.data?.layout;
-  const blocks = useMemo(() => (layout ? blocksOf(layout) : []), [layout]);
   const name = who.data?.display_name ?? "";
   const look = room.data?.character;
 
@@ -44,10 +40,9 @@ export function RoomPage() {
       </div>
       {room.error ? <ErrorBox text={errorText(room.error)} onRetry={room.reload} /> : !room.data ? <Loading /> : (
         <>
-          <RoomView layout={room.data.layout} photos={room.data.photos} title={mine ? "내 방" : `${name}님의 방`}>
-            {look && <Walker look={look} blocks={blocks} name={mine ? "내" : `${name}님의`} says={says} />}
-          </RoomView>
-          {look && <p className="meta room-hint">캐릭터를 누르면 말을 해요.</p>}
+          <RoomView layout={room.data.layout} photos={room.data.photos} title={mine ? "내 방" : `${name}님의 방`}
+            walker={look ? { look, name: mine ? "내" : `${name}님의`, says } : undefined} />
+          <p className="meta room-hint">두 손가락으로 벌리면 크게 보여요.{look && " 캐릭터를 누르면 말을 해요."}</p>
           {mine && (
             <>
               {!look && <p className="room-hint">아직 방이 비어 있어요. 내 캐릭터를 만들어 살게 해 주세요.</p>}

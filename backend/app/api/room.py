@@ -22,6 +22,7 @@ from app.models import Character, Friendship, Photo, Room, RoomUnlock, User
 from app.room.catalog import (
     CATALOG,
     DEFAULT_LAYOUT,
+    LAYOUT_V,
     MAX_ITEMS,
     clean_layout,
     meets,
@@ -287,6 +288,7 @@ def save_room(
     if errors:
         msg = "방 배치를 저장할 수 없습니다: " + ", ".join(errors[:5])
         raise AppError(422, "ROOM_INVALID", msg)
+    layout["v"] = LAYOUT_V
     row = db.get(Room, me.id)
     if row is None:
         db.add(Room(user_id=me.id, layout=layout))

@@ -113,11 +113,11 @@ def test_save_and_view_room_with_photo(auth_client):
     "items,wallpaper,floor",
     [
         ([it("plant", 1, 6)], "wp_mint", "fl_wood"),  # 잠긴 아이템
-        ([it("bed", 1, 4)], "wp_mint", "fl_wood"),  # 가구를 벽 줄에
-        ([it("window", 1, 5)], "wp_mint", "fl_wood"),  # 벽 소품을 바닥에
-        ([it("window", 0, 4)], "wp_mint", "fl_wood"),  # 2칸짜리가 벽 아래로 삐져나옴
+        ([it("bed", 1, 7)], "wp_mint", "fl_wood"),  # 앞으로 삐져나옴(깊이 6)
+        ([it("window", 1, 6)], "wp_mint", "fl_wood"),  # 벽 아래로 삐져나옴(높이 4)
+        ([it("bed", 7, 0, flip=True)], "wp_mint", "fl_wood"),  # 돌리면 너비가 6칸
         ([it("bed", 9, 6)], "wp_mint", "fl_wood"),  # 판 밖(x+w>12)
-        ([it("chair", 0, 12)], "wp_mint", "fl_wood"),  # 판 밖(y)
+        ([it("chair", 0, 11)], "wp_mint", "fl_wood"),  # 판 밖(y)
         ([it("chair", -1, 6)], "wp_mint", "fl_wood"),
         ([it("chair", 0, 6)] * 41, "wp_mint", "fl_wood"),  # 41개
         ([it("nope", 0, 6)], "wp_mint", "fl_wood"),  # 모르는 id
@@ -212,19 +212,19 @@ def test_unlock_all_off_by_default(settings):
     assert settings.room_unlock_all_handles == ""
 
 
-def test_layout_saved_for_the_smaller_room_is_moved_into_place(auth_client, db):
-    """방이 12×9칸이던 때 저장한 배치도 놓을 수 있는 자리로 보이고, 그대로 다시 저장된다."""
+def test_layout_from_the_front_view_room_is_moved_into_place(auth_client, db):
+    """정면에서 본 방이던 때 저장한 배치도 새 방의 자리로 보이고, 그대로 다시 저장된다."""
     h = user(auth_client)
     assert put(auth_client, h, [it("bed", 0, 5)]).status_code == 200
-    old = '[{"id": "bed", "x": 9, "y": 3}, {"id": "window", "x": 11, "y": 1}]'
-    db.execute(
-        text("UPDATE app.rooms SET layout = jsonb_set(layout, '{items}', CAST(:o AS jsonb))"),
-        {"o": old},
-    )
+    old = '{"wallpaper": "wp_sky", "floor": "fl_wood", "items": ['
+    old += '{"id": "bed", "x": 9, "y": 5}, {"id": "window", "x": 11, "y": 1}]}'
+    db.execute(text("UPDATE app.rooms SET layout = CAST(:o AS jsonb)"), {"o": old})
     db.commit()
-    shown = room(auth_client, h).json()["layout"]["items"]
-    assert shown == [it("bed", 8, 5), it("window", 10, 1)]
-    assert put(auth_client, h, shown).status_code == 200
+    layout = room(auth_client, h).json()["layout"]
+    assert layout["wallpaper"] == "wp_sky"
+    assert layout["items"] == [it("bed", 8, 0), it("window", 8, 2)]
+    assert put(auth_client, h, layout["items"]).status_code == 200
+    assert room(auth_client, h).json()["layout"]["items"] == layout["items"]
 
 
 # ---------- 친구가 생기면 모두 열림 ----------

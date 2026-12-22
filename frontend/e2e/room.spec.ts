@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { newUser, PHOTO } from "./helpers";
 
 async function postPublic(page: Page, label: string) {
@@ -34,16 +34,29 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
   await expect(a.page.getByRole("button", { name: "화분 놓기" })).toBeDisabled();
   await expect(a.page.getByText(/연속 3일 \(최고/)).toBeVisible();
 
-  // 끌어서 옮기기(왼쪽으로 2칸)
+  // 끌어서 옮기기: 화면에서 왼쪽 위로 두 칸만큼 → x가 2 줄어든다
+  const px = async () => (await a.page.getByTestId("room-world").boundingBox())!.width / 208;
+  const drag = async (el: Locator, dx: number, dy: number) => {
+    const b = (await el.locator("polygon").boundingBox())!;
+    const [x, y, u] = [b.x + b.width / 2, b.y + b.height * 0.6, await px()];
+    await a.page.mouse.move(x, y);
+    await a.page.mouse.down();
+    await a.page.mouse.move(x + dx * u, y + dy * u, { steps: 6 });
+    await a.page.mouse.up();
+  };
   const chair = room.getByTestId("room-item-chair").first();
-  const b0 = (await chair.boundingBox())!;
-  const cell = (await room.boundingBox())!.width / 12;
-  await a.page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
-  await a.page.mouse.down();
-  await a.page.mouse.move(b0.x + b0.width / 2 - cell * 2, b0.y + b0.height / 2, { steps: 5 });
-  await a.page.mouse.up();
-  const b1 = (await chair.boundingBox())!;
-  expect(Math.round((b0.x - b1.x) / cell)).toBe(2);
+  await expect(chair).toHaveAttribute("data-at", "7,3");
+  await drag(chair, -16, -8);
+  await expect(chair).toHaveAttribute("data-at", "5,3");
+  // 침대와 겹치는 곳에 놓으면 제자리로 돌아온다
+  await drag(chair, -24, -12);
+  await expect(chair).toHaveAttribute("data-at", "5,3");
+  // 확대한 뒤에도 손끝을 그대로 따라온다
+  await a.page.getByRole("button", { name: "확대" }).click();
+  await a.page.waitForTimeout(300);
+  await drag(chair, 16, 8);
+  await expect(chair).toHaveAttribute("data-at", "7,3");
+  await a.page.getByRole("button", { name: "처음 크기로" }).click();
 
   // 액자에 사진 걸기
   await a.page.getByRole("tab", { name: "액자" }).click();
@@ -130,4 +143,43 @@ test("내 캐릭터: 골라서 저장 → 방에서 만나고, 손님도 본다.
   await expect(a.page).toHaveURL(/\/me\/room$/);
   expect(a.problems).toEqual([]);
   expect(b.problems).toEqual([]);
+});
+
+test("방 둘러보기: 두 손가락으로 확대, 한 손가락으로 이동, 두 번 톡 하면 처음 크기", async ({ browser }) => {
+  const a = await newUser(browser, "e2eroom", "둘러봄");
+  await a.page.goto("/me/room/edit");
+  const room = a.page.getByTestId("room");
+  const world = a.page.getByTestId("room-world");
+  await expect(world).toBeVisible();
+  const r = (await room.boundingBox())!;
+  const w0 = (await world.boundingBox())!;
+  const [cx, cy] = [r.x + r.width / 2, r.y + r.height / 2];
+  const cdp = await a.page.context().newCDPSession(a.page);
+  const touch = (type: string, ...pts: [number, number][]) =>
+    cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+
+  // 가구를 누른 채 두 번째 손가락이 닿아도 가구는 움직이지 않고 확대된다
+  const bed = room.getByTestId("room-item-bed");
+  const before = await bed.getAttribute("data-at");
+  await touch("touchStart", [cx - 30, cy]);
+  await touch("touchStart", [cx - 30, cy], [cx + 30, cy]);
+  for (const d of [45, 60, 75]) await touch("touchMove", [cx - d, cy], [cx + d, cy]);
+  await touch("touchEnd");
+  const w1 = (await world.boundingBox())!;
+  expect(w1.width / w0.width).toBeGreaterThan(2.2);
+  expect(w1.width / w0.width).toBeLessThan(2.8);
+  await expect(bed).toHaveAttribute("data-at", before!);
+
+  // 빈 곳을 한 손가락으로 끌면 이동
+  const corner: [number, number] = [r.x + 12, r.y + 12];
+  await touch("touchStart", corner);
+  for (const d of [15, 30, 40]) await touch("touchMove", [corner[0] + d, corner[1] + d]);
+  await touch("touchEnd");
+  const w2 = (await world.boundingBox())!;
+  expect(Math.round(w2.x - w1.x)).toBe(40);
+  expect(Math.round(w2.y - w1.y)).toBe(40);
+
+  await a.page.getByRole("button", { name: "처음 크기로" }).click();
+  await expect.poll(async () => Math.round((await world.boundingBox())!.width)).toBe(Math.round(w0.width));
+  expect(a.problems).toEqual([]);
 });

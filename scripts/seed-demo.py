@@ -37,21 +37,21 @@ ROOMS = {
     "haru_me": (
         ("s2", "hair_bob", "brown", "face_big", "top_overall", "sky", "bottom_pants", "navy",
          "shoes_sneakers", "lemon", "hat_ribbon", None),
-        ("wp_mint", "fl_wood", [("window", 5, 1), ("garland", 0, 0), ("poster", 1, 2), ("bookshelf", 4, 5),
-         ("bed", 0, 5), ("rug", 4, 9), ("desk", 9, 5), ("plant", 8, 5), ("cat", 1, 9), ("vending", 10, 9),
-         ("teddy", 6, 6)]),
+        ("wp_mint", "fl_wood", [("window", 4, 1, True), ("garland", 3, 0), ("poster", 0, 1, True), ("rug", 5, 5), ("bed", 0, 0),
+         ("bookshelf", 4, 0), ("plant", 5, 0), ("vending", 9, 0), ("desk", 0, 6, True), ("chair", 3, 8, True), ("cat", 9, 7),
+         ("teddy", 1, 3)]),
     ),
     "minji_k": (
         ("s1", "hair_long", "pink", "face_happy", "top_dress", "purple", "bottom_shorts", "white",
          "shoes_boots", "pink", "hat_flower", None),
-        ("wp_pink", "fl_carpet", [("window_l", 4, 0), ("shelf", 0, 1), ("clock", 10, 1), ("sofa", 0, 6),
-         ("lamp", 4, 5), ("beanbag", 9, 6), ("rug_lemon", 4, 9), ("table", 8, 10), ("tree", 0, 9), ("teddy", 6, 6)]),
+        ("wp_pink", "fl_carpet", [("window_l", 3, 1, True), ("shelf", 1, 2), ("clock", 6, 0), ("rug_lemon", 4, 4), ("sofa", 0, 3, True),
+         ("lamp", 0, 0), ("beanbag", 4, 0), ("tree", 8, 0), ("table", 5, 9), ("teddy", 0, 10)]),
     ),
     "seojun_p": (
         ("s4", "hair_spiky", "black", "face_cool", "top_jacket", "orange", "bottom_wide", "black",
          "shoes_sneakers", "white", None, "glasses_sun"),
-        ("wp_stars", "fl_cloud", [("neon", 1, 1), ("poster", 9, 1), ("tv", 5, 5), ("guitar", 0, 6),
-         ("fridge", 10, 5), ("sofa", 4, 9), ("dog", 9, 10)]),
+        ("wp_stars", "fl_cloud", [("neon", 1, 0), ("poster", 1, 1, True), ("tv", 2, 0), ("guitar", 0, 0), ("fridge", 9, 0),
+         ("rug", 4, 4), ("sofa", 0, 4, True), ("beanbag", 9, 8), ("dog", 7, 5)]),
     ),
 }  # fmt: skip
 
@@ -135,9 +135,9 @@ def main() -> None:
     for handle, (look, layout) in ROOMS.items():
         die(who[handle].put("/me/character", json=dict(zip(LOOK_KEYS, look, strict=True))))
         wallpaper, floor, items = layout
-        placed = [{"id": i, "x": x, "y": y} for i, x, y in items]
+        placed = [{"id": i, "x": x, "y": y, "flip": bool(f)} for i, x, y, *f in items]
         if handle == "haru_me":
-            placed += [{"id": "frame_s", "x": x, "y": 1, "photo_id": mine[n]} for n, x in ((3, 8), (4, 10))]
+            placed += [{"id": "frame_s", "x": x, "y": 2, "flip": f, "photo_id": mine[n]} for n, x, f in ((3, 8, True), (4, 0, False))]
         die(who[handle].put("/me/room", json={"wallpaper": wallpaper, "floor": floor, "items": placed}))
 
     print("예시 계정:", ", ".join(PEOPLE))

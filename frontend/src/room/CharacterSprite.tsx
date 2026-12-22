@@ -1,9 +1,8 @@
 import { memo } from "react";
 import type { Look } from "../api/types";
 import { layersOf } from "./character";
-import { CHAR_H, CHAR_W, LAYERS } from "./character.gen";
-import { pixelPaths } from "./PixelSprite";
-import { PALETTE } from "./sprites.gen";
+import { CHAR_H, CHAR_W, LAYERS, PALETTE } from "./character.gen";
+import { pixelPaths } from "./pixelPaths";
 
 /** 조각 그림은 색과 상관없이 같으므로 한 번만 계산해 둔다 */
 const cache = new Map<string, [string, string][]>();

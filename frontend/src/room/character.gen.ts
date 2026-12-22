@@ -1,6 +1,7 @@
 // scripts/room-art.py 가 만든 파일. 직접 고치지 말 것.
 export const CHAR_W = 32;
 export const CHAR_H = 44;
+export const PALETTE: Record<string, string> = {k: "#46525f", q: "rgba(60,40,30,.13)", w: "#ffffff", n: "#e3e9ec", N: "#b9c6cd", d: "#75858f", l: "#eaf6f2", m: "#a8dccf", M: "#70c2af", e: "#3f9583", L: "#eaf4fb", s: "#b9dcf0", S: "#7db8dc", u: "#4f8dbb", c: "#fdf5e6", h: "#f0dfc3", b: "#d9b487", B: "#b58a62", D: "#876249", y: "#fae3a0", Y: "#eabf69", r: "#f3aeb0", R: "#de7d8a", p: "#fadfe1", v: "#d5cbee", V: "#a594d3", g: "#b0d79f", G: "#79b47c", J: "#4b8560", o: "#f5c3a0", O: "#e39a6f", i: "#3c4a72", I: "#52669a", t: "#f4eadc", x: "#465260", A: "#93a4af", E: "#3b8b7b", U: "#4a7fa6", H: "#a47c57", F: "#6b4a38", P: "#b9606f", C: "#7867ad", j: "#3f7254", z: "#2f3a55", K: "#3d3338", Z: "rgba(240,110,110,.34)", f: "#d8ece6", a: "#e2cba6"};
 /** 겹쳐 그리는 조각. x·y는 전체 그림 안의 위치 */
 export const LAYERS: Record<string, { x: number; y: number; rows: string[] }> = {
   legs_0: { x: 10, y: 31, rows: [".4444..4444.","422224422224","422224422224","422234422234","422234422234","422234422234","422234422234","422234422234","422234422234","422234422234","422234422234",".4444..4444."] },

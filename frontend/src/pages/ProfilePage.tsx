@@ -7,7 +7,7 @@ import { Icon } from "../components/Icon";
 import { Avatar, ErrorBox, Loading, MoreButton } from "../components/ui";
 import { shortDay } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
-import { CharacterSprite } from "../room/CharacterSprite";
+import { RoomView } from "../room/RoomView";
 import { CalendarView } from "./CalendarPage";
 
 const enc = encodeURIComponent;
@@ -64,13 +64,13 @@ export function ProfilePage() {
   );
 }
 
-/** 방으로 들어가는 문. 캐릭터가 있으면 얼굴을 내밀고 있다(방을 못 불러와도 문은 보인다) */
+/** 방으로 들어가는 문. 지금 방을 작게 보여 준다(방을 못 불러와도 문은 보인다) */
 function RoomDoor({ handle, mine, name }: { handle: string; mine: boolean; name: string }) {
   const room = useLoad(() => api.get<Room>(`/users/${enc(handle)}/room`), [handle]);
   const look = room.data?.character;
   return (
     <Link className="room-door" to={mine ? "/me/room" : `/u/${enc(handle)}/room`}>
-      <span className="room-door-pic" aria-hidden>{look && <CharacterSprite look={look} />}</span>
+      <span className="room-door-pic" aria-hidden>{room.data && <RoomView still layout={room.data.layout} photos={room.data.photos} walker={look ? { look, name: "", says: [] } : undefined} />}</span>
       <span className="grow"><b>{mine ? "내 방" : `${name}님의 방`}</b><small>{mine ? (look ? "들어가서 꾸미기" : "내 캐릭터를 만들어 보세요") : "놀러 가기"}</small></span>
       <Icon name="chevron-right" size={20} />
     </Link>
