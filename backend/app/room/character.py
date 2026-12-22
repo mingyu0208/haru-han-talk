@@ -1,4 +1,4 @@
-"""내 캐릭터: 고를 수 있는 모양·색과 여는 조건. 그림은 프론트(src/room/character.gen.ts)가 가진다.
+"""내 캐릭터: 고를 수 있는 모양·색. 그림은 프론트(src/room/character.gen.ts)가 가진다.
 
 모양은 PARTS, 색은 COLORS의 id로만 저장한다(화면이 보낸 색 값을 그대로 쓰지 않음).
 """
@@ -11,7 +11,6 @@ class Part:
     id: str
     slot: str
     name: str
-    unlock: dict[str, int] | None = None
 
 
 _PARTS = [
@@ -36,7 +35,7 @@ _PARTS = [
     Part("top_shirt", "top", "셔츠"),
     Part("top_overall", "top", "멜빵"),
     Part("top_dress", "top", "원피스"),
-    Part("top_jacket", "top", "재킷", {"posts": 30}),
+    Part("top_jacket", "top", "재킷"),
     Part("bottom_pants", "bottom", "긴바지"),
     Part("bottom_wide", "bottom", "통바지"),
     Part("bottom_shorts", "bottom", "반바지"),
@@ -47,14 +46,14 @@ _PARTS = [
     Part("shoes_sandals", "shoes", "샌들"),
     Part("hat_cap", "hat", "야구 모자"),
     Part("hat_ribbon", "hat", "리본"),
-    Part("hat_beanie", "hat", "털모자", {"best_streak": 3}),
-    Part("hat_cat", "hat", "고양이 귀", {"best_streak": 7}),
-    Part("hat_flower", "hat", "꽃 화관", {"posts": 10}),
-    Part("hat_straw", "hat", "밀짚모자", {"posts": 20}),
-    Part("hat_crown", "hat", "왕관", {"best_streak": 30}),
+    Part("hat_beanie", "hat", "털모자"),
+    Part("hat_cat", "hat", "고양이 귀"),
+    Part("hat_flower", "hat", "꽃 화관"),
+    Part("hat_straw", "hat", "밀짚모자"),
+    Part("hat_crown", "hat", "왕관"),
     Part("glasses_round", "glasses", "동그란 안경"),
     Part("glasses_square", "glasses", "빨간 뿔테"),
-    Part("glasses_sun", "glasses", "선글라스", {"posts": 10}),
+    Part("glasses_sun", "glasses", "선글라스"),
 ]
 PARTS: dict[str, Part] = {p.id: p for p in _PARTS}
 
@@ -83,7 +82,7 @@ SLOTS = ("hair", "face", "top", "bottom", "shoes", "hat", "glasses")
 OPTIONAL = {"hat", "glasses"}  # 비워 둘 수 있는 자리
 
 
-def validate_look(look: dict, unlocked: set[str]) -> list[str]:
+def validate_look(look: dict) -> list[str]:
     """캐릭터 검사. 오류 문장 목록(비면 통과)."""
     errors = []
     for slot in SLOTS:
@@ -93,7 +92,5 @@ def validate_look(look: dict, unlocked: set[str]) -> list[str]:
         part = PARTS.get(value or "")
         if part is None or part.slot != slot:
             errors.append(f"{slot}: 알 수 없는 모양")
-        elif part.id not in unlocked:
-            errors.append(f"{slot}: 아직 열리지 않은 모양")
     errors += [f"{k}: 알 수 없는 색" for k, ids in COLORS.items() if look.get(k) not in ids]
     return errors

@@ -33,8 +33,7 @@ type Options = {
 // 액세스 토큰을 붙여 보내는 /auth/ 요청: 토큰이 만료됐으면 재발급하고 다시 보낸다
 const AUTHED = ["/auth/logout", "/auth/password"];
 
-// csrf: 쿠키로 인증되는 요청(refresh, 소셜 가입)에 붙이는 헤더. 서버는 없으면 403
-type Body = { json?: unknown; form?: FormData; csrf?: boolean };
+type Body = { json?: unknown; form?: FormData };
 
 const GENERIC = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
@@ -68,7 +67,6 @@ export function createClient(opts: Options = {}) {
   function send(method: string, path: string, body: Body = {}): Promise<Response> {
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
-    if (body.csrf) headers["X-Requested-With"] = "XMLHttpRequest";
     let payload: BodyInit | undefined;
     if (body.form) payload = body.form; // Content-Type은 브라우저가 boundary와 함께 넣는다
     else if (body.json !== undefined) {
@@ -145,14 +143,6 @@ export function createClient(opts: Options = {}) {
 
     async login(handle: string, password: string): Promise<void> {
       const r = await request<{ access_token: string }>("POST", "/auth/login", { json: { handle, password } });
-      token = r.access_token;
-    },
-    /** 소셜 로그인 후 아이디를 정해 가입을 마친다. 제공자 정보는 서버가 가진 httpOnly 표(쿠키)로 확인한다. */
-    async socialSignup(handle: string, displayName: string): Promise<void> {
-      const r = await request<{ access_token: string }>("POST", "/auth/oauth/signup", {
-        json: { handle, display_name: displayName },
-        csrf: true,
-      });
       token = r.access_token;
     },
     /** 서버가 다른 기기의 로그인을 모두 끊고 이 기기에만 새 토큰을 준다. */

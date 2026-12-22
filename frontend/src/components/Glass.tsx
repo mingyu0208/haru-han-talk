@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { reducedMotion } from "../lib/streak";
+import { reducedMotion } from "../lib/hooks";
 
 /**
  * 한 달을 담는 사이다 잔. 기록한 날만큼(0~1) 사이다가 차오르고, 기록한 날의 동그란 사진이 기포가 된다.

@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api/client";
 import type { Me } from "./api/types";
-import { disablePush } from "./lib/push";
 
 type AuthState =
   | { status: "loading" }
@@ -12,7 +11,6 @@ type AuthState =
 type AuthApi = {
   state: AuthState;
   login: (handle: string, password: string) => Promise<void>;
-  socialSignup: (handle: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   setMe: (me: Me) => void;
   retry: () => void;
@@ -62,20 +60,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: "in", me: await api.get<Me>("/me") });
   }, []);
 
-  const socialSignup = useCallback(async (handle: string, displayName: string) => {
-    await api.socialSignup(handle, displayName);
-    setState({ status: "in", me: await api.get<Me>("/me") });
-  }, []);
-
   const logout = useCallback(async () => {
-    await disablePush().catch(() => {}); // 로그아웃한 기기로 알림이 가지 않게
     await api.logout();
     setState({ status: "out" });
   }, []);
 
   const setMe = useCallback((me: Me) => setState({ status: "in", me }), []);
 
-  return <Ctx.Provider value={{ state, login, socialSignup, logout, setMe, retry }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ state, login, logout, setMe, retry }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth(): AuthApi {

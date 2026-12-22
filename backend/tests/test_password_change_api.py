@@ -1,7 +1,6 @@
 """비밀번호 바꾸기: 현재 비밀번호 확인, 정책, 다른 기기 로그아웃, 횟수 제한."""
 
 import pytest
-from sqlalchemy import text
 
 from tests.test_auth_api import PW, bearer, login, refresh, signup
 
@@ -63,14 +62,6 @@ def test_guessing_is_limited(auth_client):
     access = login(auth_client).json()["access_token"]
     codes = [change(auth_client, access, current=f"wrong-{i}").status_code for i in range(6)]
     assert codes == [400] * 5 + [429]
-
-
-def test_social_only_account_has_no_password(auth_client, db):
-    signup(auth_client)
-    access = login(auth_client).json()["access_token"]
-    db.execute(text("UPDATE app.users SET password_hash = NULL"))
-    db.commit()
-    assert change(auth_client, access).json()["error"]["code"] == "NO_PASSWORD"
 
 
 def test_requires_login(auth_client):

@@ -1,11 +1,10 @@
-"""방 아이템 열림·방 보기·저장 API."""
-
-from datetime import date
+"""방 아이템 목록·방 보기·저장·캐릭터 API."""
 
 import pytest
 from sqlalchemy import text
 
 from app.room.catalog import CATALOG, DEFAULT_LAYOUT
+from app.room.character import PARTS
 from tests.conftest import run_alembic
 from tests.test_authz_matrix import accept_all, follow
 from tests.test_photos_lifecycle_api import new_photo, published
@@ -22,50 +21,15 @@ def items(c, h) -> dict:
     return r.json()
 
 
-def unlocked_ids(body) -> set[str]:
-    return {i["id"] for i in body["items"] if i["unlocked"]}
-
-
-def streak3_item() -> str:
-    return next(i.id for i in CATALOG.values() if i.unlock == {"best_streak": 3})
-
-
-def set_published(db, pid: str, iso: str) -> None:
-    db.execute(text("UPDATE app.photos SET published_at = :t WHERE id = :i"), {"t": iso, "i": pid})
-    db.commit()
-
-
 def test_items_require_login(auth_client):
     assert auth_client.get(ITEMS).status_code == 401
 
 
-def test_new_user_has_starter_items(auth_client):
-    h = user(auth_client)
-    body = items(auth_client, h)
-    assert body["best_streak"] == 0 and body["posts"] == 0
-    assert len(unlocked_ids(body)) == 15
-    assert len(body["items"]) == len(CATALOG)
-    locked = next(i for i in body["items"] if not i["unlocked"])
-    assert locked["unlock"] and locked["unlocked_at"] is None
-
-
-def test_unlock_by_best_streak_and_never_relock(auth_client, db, monkeypatch):
-    monkeypatch.setattr("app.api.room.kst_today", lambda: date(2026, 12, 3))
-    h = user(auth_client)
-    pids = [published(auth_client, h) for _ in range(3)]
-    for pid, day in zip(pids, ("01", "02", "03"), strict=True):
-        set_published(db, pid, f"2026-12-{day}T12:00:00+09:00")
-    body = items(auth_client, h)
-    assert body["best_streak"] == 3 and body["posts"] == 3
-    it = next(i for i in body["items"] if i["id"] == streak3_item())
-    assert it["unlocked"] is True and it["unlocked_at"]
-    # 사진을 다 지워도(기록 수 0) 한번 열린 아이템은 그대로
-    for pid in pids:
-        assert auth_client.delete(f"/api/v1/photos/{pid}", headers=h).status_code == 204
-    db.execute(text("UPDATE app.photos SET published_at = NULL"))
-    db.commit()
-    body = items(auth_client, h)
-    assert body["posts"] == 0 and streak3_item() in unlocked_ids(body)
+def test_everything_is_open_from_the_start(auth_client):
+    body = items(auth_client, user(auth_client))
+    assert {i["id"] for i in body["items"]} == set(CATALOG)
+    assert {p["id"] for p in body["parts"]} == set(PARTS)
+    assert not any("unlock" in x or "unlocked" in x for x in body["items"] + body["parts"])
 
 
 def test_migration_0013_roundtrip(db):
@@ -101,10 +65,10 @@ def test_default_room(auth_client):
 def test_save_and_view_room_with_photo(auth_client):
     h = user(auth_client)
     pid = published(auth_client, h)
-    r = put(auth_client, h, [it("bed", 1, 6), it("frame_s", 2, 0, pid, flip=True)], "wp_sky")
+    r = put(auth_client, h, [it("bed", 1, 6), it("frame_s", 2, 0, pid, flip=True)], "wp_stars")
     assert r.status_code == 200, r.text
     body = room(auth_client, h).json()
-    assert body["layout"]["wallpaper"] == "wp_sky"
+    assert body["layout"]["wallpaper"] == "wp_stars"
     assert body["layout"]["items"] == [it("bed", 1, 6), it("frame_s", 2, 0, pid, flip=True)]
     assert body["photos"][pid]  # 서명된 썸네일 주소
 
@@ -112,7 +76,6 @@ def test_save_and_view_room_with_photo(auth_client):
 @pytest.mark.parametrize(
     "items,wallpaper,floor",
     [
-        ([it("plant", 1, 6)], "wp_mint", "fl_wood"),  # 잠긴 아이템
         ([it("bed", 1, 7)], "wp_mint", "fl_wood"),  # 앞으로 삐져나옴(깊이 6)
         ([it("window", 1, 6)], "wp_mint", "fl_wood"),  # 벽 아래로 삐져나옴(높이 4)
         ([it("bed", 7, 0, flip=True)], "wp_mint", "fl_wood"),  # 돌리면 너비가 6칸
@@ -125,7 +88,6 @@ def test_save_and_view_room_with_photo(auth_client):
         ([it("wp_sky", 0, 0)], "wp_mint", "fl_wood"),  # 벽지를 아이템으로
         ([], "bed", "fl_wood"),  # 벽지 자리에 가구
         ([], "wp_mint", "wp_sky"),  # 바닥 자리에 벽지
-        ([], "wp_stars", "fl_wood"),  # 잠긴 벽지
     ],
 )
 def test_invalid_layout_rejected(auth_client, items, wallpaper, floor):
@@ -191,27 +153,6 @@ def test_unknown_saved_item_skipped(auth_client, db):
     assert r.status_code == 200 and [i["id"] for i in r.json()["layout"]["items"]] == ["bed"]
 
 
-def unlock_all_for(c, handles: str) -> None:
-    s = c.app.state.settings
-    c.app.state.settings = s.model_copy(update={"room_unlock_all_handles": handles})
-
-
-def test_dev_handle_gets_every_item_others_do_not(auth_client):
-    dev = user(auth_client, "dev_01")
-    other = user(auth_client, "other_01")
-    unlock_all_for(auth_client, " dev_01 , someone_9 ")
-    assert unlocked_ids(items(auth_client, dev)) == set(CATALOG)
-    assert len(unlocked_ids(items(auth_client, other))) == 15
-    # 잠긴 아이템(최고 연속 100일 트로피)도 저장할 수 있다
-    layout = {**DEFAULT_LAYOUT, "items": [{"id": "trophy", "x": 0, "y": 6, "flip": False}]}
-    assert auth_client.put("/api/v1/me/room", json=layout, headers=dev).status_code == 200
-    assert auth_client.put("/api/v1/me/room", json=layout, headers=other).status_code == 422
-
-
-def test_unlock_all_off_by_default(settings):
-    assert settings.room_unlock_all_handles == ""
-
-
 def test_layout_from_the_front_view_room_is_moved_into_place(auth_client, db):
     """정면에서 본 방이던 때 저장한 배치도 새 방의 자리로 보이고, 그대로 다시 저장된다."""
     h = user(auth_client)
@@ -225,29 +166,6 @@ def test_layout_from_the_front_view_room_is_moved_into_place(auth_client, db):
     assert layout["items"] == [it("bed", 8, 0), it("window", 8, 2)]
     assert put(auth_client, h, layout["items"]).status_code == 200
     assert room(auth_client, h).json()["layout"]["items"] == layout["items"]
-
-
-# ---------- 친구가 생기면 모두 열림 ----------
-
-
-def all_open(body) -> bool:
-    return all(i["unlocked"] for i in body["items"] + body["parts"])
-
-
-def test_accepted_friend_unlocks_everything_for_both_and_stays(auth_client):
-    a = user(auth_client, "friend_a1")
-    b = user(auth_client, "friend_b1")
-    follow(auth_client, a, "friend_b1")
-    # 요청만 보낸 상태로는 안 열린다
-    for h in (a, b):
-        assert not all_open(items(auth_client, h)) and items(auth_client, h)["friend"] is False
-    accept_all(auth_client, b)
-    for h in (a, b):
-        assert all_open(items(auth_client, h)) and items(auth_client, h)["friend"] is True
-    assert put(auth_client, a, [it("vending", 0, 6)], "wp_stars").status_code == 200
-    # 친구를 끊어도 이미 열린 것은 다시 잠기지 않는다
-    assert auth_client.delete("/api/v1/users/friend_b1/follow", headers=a).status_code < 300
-    assert items(auth_client, a)["friend"] is False and all_open(items(auth_client, a))
 
 
 # ---------- 내 캐릭터 ----------
@@ -288,7 +206,6 @@ def test_save_character_and_visitor_sees_it(auth_client):
 @pytest.mark.parametrize(
     "change",
     [
-        {"hat": "hat_crown"},  # 잠긴 모양
         {"hair": None},  # 꼭 있어야 하는 자리
         {"hair": "hat_cap"},  # 다른 자리의 모양
         {"top": "bed"},

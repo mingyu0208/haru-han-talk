@@ -290,8 +290,6 @@ def change_password(
     현재 비밀번호가 틀리면 401이 아니라 400: 화면이 '로그인 만료'로 오해해 재발급하지 않게.
     """
     enforce_rate_limit(request, [(f"pwchange:{user.id}", 5, 15 * MINUTE)])
-    if user.password_hash is None:
-        raise AppError(400, "NO_PASSWORD", "소셜 로그인 계정에는 비밀번호가 없습니다.")
     if not verify_password(user.password_hash, body.current):
         raise AppError(400, "WRONG_PASSWORD", "현재 비밀번호가 올바르지 않습니다.")
     try:

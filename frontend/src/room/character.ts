@@ -47,9 +47,9 @@ export const DEFAULT_LOOK: Look = {
 
 const pick = <T,>(list: T[], rnd: () => number): T => list[Math.floor(rnd() * list.length)];
 
-/** 열린 모양 안에서 무작위로 섞기. 모자·안경은 절반쯤만 */
+/** 무작위로 섞기. 모자·안경은 절반쯤만 */
 export function randomLook(parts: PartDef[], rnd: () => number = Math.random): Look {
-  const part = (slot: PartSlot) => pick(parts.filter((p) => p.slot === slot && p.unlocked), rnd).id;
+  const part = (slot: PartSlot) => pick(parts.filter((p) => p.slot === slot), rnd).id;
   const color = (k: ColorKey) => pick(Object.keys(COLORS[k]), rnd);
   return {
     skin: color("skin"), hair: part("hair"), hair_color: color("hair_color"), face: part("face"),

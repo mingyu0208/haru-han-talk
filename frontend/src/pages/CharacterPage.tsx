@@ -9,7 +9,6 @@ import { ErrorBox, Loading } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
 import { CharacterSprite } from "../room/CharacterSprite";
 import { COLORS, DEFAULT_LOOK, randomLook, type ColorKey } from "../room/character";
-import { FriendUnlock, lockText } from "../room/locks";
 
 const TABS: { slot: PartSlot; label: string; color?: ColorKey; colorLabel?: string; none?: string }[] = [
   { slot: "face", label: "얼굴", color: "skin", colorLabel: "피부색" },
@@ -107,15 +106,13 @@ export function CharacterPage() {
               )}
               {defs.data.parts.filter((p) => p.slot === slot).map((p) => (
                 <li key={p.id}>
-                  <button className={look[slot] === p.id ? "room-thing on" : "room-thing"} aria-pressed={look[slot] === p.id} disabled={!p.unlocked} onClick={() => change({ [slot]: p.id })}>
+                  <button className={look[slot] === p.id ? "room-thing on" : "room-thing"} aria-pressed={look[slot] === p.id} onClick={() => change({ [slot]: p.id })}>
                     <span className={`part-pic ${slot}`}><CharacterSprite look={{ ...look, [slot]: p.id }} /></span>
-                    <span className="room-thing-name">{!p.unlocked && <Icon name="lock" size={12} />}{p.name}</span>
-                    {!p.unlocked && <small className="room-lock">{lockText(p.unlock, defs.data!.best_streak, defs.data!.posts)}</small>}
+                    <span className="room-thing-name">{p.name}</span>
                   </button>
                 </li>
               ))}
             </ul>
-            <FriendUnlock defs={defs.data} onGo={() => go("/friends")} />
           </div>
         </>
       )}

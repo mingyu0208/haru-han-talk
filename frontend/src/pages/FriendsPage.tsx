@@ -1,19 +1,23 @@
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, ApiError } from "../api/client";
-import type { FollowRequest, Profile, UserRef } from "../api/types";
+import type { Following, FollowRequest, Profile, UserRef } from "../api/types";
+import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
-import { Avatar, BackBar, ErrorBox, Section } from "../components/ui";
+import { Avatar, BellButton, ErrorBox, Section } from "../components/ui";
+import { relativeTime } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
 
+/** 친구("/friends"): 받은 요청, 최근에 기록한 친구부터, 아이디로 찾기 */
 export function FriendsPage() {
+  const me = useMe();
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Profile | null>(null);
   const [searchMsg, setSearchMsg] = useState("");
   const requests = useLoad(() => api.get<{ requests: FollowRequest[] }>("/me/follow-requests"), []);
-  const following = useLoad(() => api.get<{ users: UserRef[] }>("/me/following"), []);
+  const following = useLoad(() => api.get<{ users: Following[] }>("/me/following"), []);
   const followers = useLoad(() => api.get<{ users: UserRef[] }>("/me/followers"), []);
   const blocks = useLoad(() => api.get<{ users: UserRef[] }>("/me/blocks"), []);
   const [msg, setMsg] = useState("");
@@ -57,7 +61,7 @@ export function FriendsPage() {
   const reqs = requests.data?.requests ?? [];
   return (
     <div className="screen">
-      <BackBar><h1 className="lead">친구</h1></BackBar>
+      <div className="bar"><h1 className="display grow">친구</h1><BellButton /></div>
       <form onSubmit={search} className="input" role="search">
         <Icon name="search" size={20} />
         <input aria-label="친구 아이디" placeholder="친구 아이디를 정확히 입력" autoCapitalize="none" value={q}
@@ -93,27 +97,29 @@ export function FriendsPage() {
         </Section>
       )}
 
-      <div className="segment" role="tablist" style={{ margin: "18px 0 6px" }}>
-        <button role="tab" aria-selected={tab === "followers"} className={tab === "followers" ? "on" : ""} onClick={() => setTab("followers")}>
-          팔로워 {followers.data?.users.length ?? ""}
-        </button>
+      <div className="segment" role="tablist" style={{ margin: "18px 0 14px" }}>
         <button role="tab" aria-selected={tab === "following"} className={tab === "following" ? "on" : ""} onClick={() => setTab("following")}>
           팔로잉 {following.data?.users.length ?? ""}
         </button>
+        <button role="tab" aria-selected={tab === "followers"} className={tab === "followers" ? "on" : ""} onClick={() => setTab("followers")}>
+          팔로워 {followers.data?.users.length ?? ""}
+        </button>
       </div>
 
-      {tab === "following" && <Section title="팔로잉" count={following.data?.users.length}>
-        {following.data?.users.length === 0 && <p className="empty">아직 팔로우한 친구가 없어요. 위에서 아이디로 찾아보세요.</p>}
+      {tab === "following" && <div>
+        {following.error && <ErrorBox text={errorText(following.error)} onRetry={following.reload} />}
+        {following.data?.users.length === 0 && <p className="empty">아직 팔로우한 친구가 없어요. 친구 아이디를 위에 적어 찾거나, 내 아이디 <b>{me.handle}</b>를 알려 주세요.</p>}
         {following.data?.users.map((u) => (
           <Link key={u.handle} to={`/u/${enc(u.handle)}`} className="person" data-testid="following">
             <Avatar name={u.display_name} url={u.avatar_url} />
-            <div className="who"><b>{u.display_name}</b><span>@{u.handle}</span></div>
-            <Icon name="chevron-right" />
+            <div className="who"><b>{u.display_name}</b><span>{u.latest ? `${relativeTime(u.latest.at)} 기록했어요` : "아직 볼 수 있는 기록이 없어요"}</span></div>
+            {u.latest ? <img className="latest" src={u.latest.thumb_url} alt="" loading="lazy" /> : <Icon name="chevron-right" />}
           </Link>
         ))}
-      </Section>}
+      </div>}
 
-      {tab === "followers" && <Section title="나를 팔로우" count={followers.data?.users.length}>
+      {tab === "followers" && <div>
+        {followers.error && <ErrorBox text={errorText(followers.error)} onRetry={followers.reload} />}
         {followers.data?.users.length === 0 && <p className="empty">아직 나를 팔로우한 사람이 없어요.</p>}
         {followers.data?.users.map((u) => (
           <div key={u.handle} className="person">
@@ -122,7 +128,7 @@ export function FriendsPage() {
             <button className="link" onClick={() => act(() => api.del(`/me/followers/${enc(u.handle)}`), "팔로워에서 뺐어요.", [followers.reload])}>빼기</button>
           </div>
         ))}
-      </Section>}
+      </div>}
 
       {!!blocks.data?.users.length && (
         <Section title="차단한 사람">

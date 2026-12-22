@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import type { CalendarDay, Category, Stories } from "../api/types";
+import type { CalendarDay, Category } from "../api/types";
 import { useMe } from "../auth";
 import { DatePicker } from "../components/DatePicker";
 import { Glass } from "../components/Glass";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
-import { StreakBadge } from "../components/StreakBadge";
-import { Avatar, ErrorBox, MeButton } from "../components/ui";
+import { BellButton, ErrorBox } from "../components/ui";
 import { addMonths, kstToday, monthGrid, monthOf } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
@@ -20,43 +19,13 @@ export function CalendarPage() {
   return (
     <div className="screen">
       <MyHeader />
-      <FriendStories />
       <CalendarView handle={me.handle} mine />
-      <UploadFab />
+      <Link to="/upload" className="fab" aria-label="사진 올리기"><Icon name="plus" size={28} /></Link>
     </div>
   );
 }
 
-/** 달력 위: 팔로우한 사람들의 최근 24시간 기록(안 본 사람 먼저). 없으면 줄을 숨긴다. 누르면 스토리 */
-function FriendStories() {
-  const data = useLoad(() => api.get<Stories>("/feed/stories?scope=following"), []);
-  const people = data.data?.people ?? [];
-  if (!people.length) return null;
-  return (
-    <section className="stories" aria-label="친구 스토리">
-      <div className="story-row" data-testid="story-row">
-        {people.map((p) => (
-          <Link key={p.handle} to={`/stories?start=${enc(p.handle)}`} data-testid={`story-${p.handle}`}
-            className={p.seen ? "story-dot seen" : "story-dot"}
-            aria-label={`${p.display_name}님 스토리${p.seen ? ", 봤음" : ""}`}>
-            <span className="story-ring"><Avatar name={p.display_name} url={p.avatar_url} /></span>
-            <span className="story-name">{p.display_name}</span>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** 달력 오른쪽 아래 떠 있는 + : 휴대폰(터치 화면)은 앱 카메라로, 컴퓨터는 바로 앨범 올리기로 */
-export function UploadFab() {
-  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  return (
-    <Link to={touch ? "/camera" : "/upload"} className="fab" aria-label="사진 올리기"><Icon name="plus" size={28} /></Link>
-  );
-}
-
-/** 달력 한 달치. 내 홈과 프로필의 '달력' 탭이 같이 쓴다. 무엇이 보일지는 서버가 정한다. */
+/** 달력 한 달치. 내 홈과 친구 프로필이 같이 쓴다. 무엇이 보일지는 서버가 정한다. */
 export function CalendarView({ handle, mine, ownerName }: { handle: string; mine: boolean; ownerName?: string }) {
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
@@ -113,10 +82,9 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
       {cal.error ? (
         <ErrorBox text={errorText(cal.error)} onRetry={cal.reload} />
       ) : (
-        // 기록한 날은 그날 사진을 스토리처럼, 빈 날(내 달력)은 그날 화면으로(그날로 올리기)
         <Glass fill={filled / inMonth}>
           <MonthCalendar month={month} days={cal.data?.days ?? []} openEmpty={mine}
-            onPick={(d) => nav(`/u/${enc(handle)}/${cal.data?.days.some((x) => x.date === d) ? "story" : "day"}/${d}`)} />
+            onPick={(d) => nav(`/u/${enc(handle)}/day/${d}`)} />
           <p className="month-sum">
             {cal.data && (filled
               ? <><b>{inMonth}일 중 {filled}일</b>을 채웠어요</>
@@ -136,8 +104,7 @@ function MyHeader() {
   return (
     <div className="bar home">
       <p className="wordmark grow">하루한<i>톡!</i></p>
-      <StreakBadge />
-      <MeButton />
+      <BellButton />
     </div>
   );
 }

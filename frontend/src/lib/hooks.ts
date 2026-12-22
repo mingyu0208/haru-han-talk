@@ -32,3 +32,6 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   useEffect(run, [run]);
   return { data, setData, error, loading, reload: run };
 }
+
+/** 기기에서 움직임 줄이기를 켰는가 */
+export const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

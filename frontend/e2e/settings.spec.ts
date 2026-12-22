@@ -82,7 +82,7 @@ test("개인정보 안내는 로그인 없이 열린다", async ({ page }) => {
   await page.goto("/signup");
   await page.getByRole("link", { name: "개인정보 안내" }).click();
   await expect(page.getByRole("heading", { name: "개인정보 안내" })).toBeVisible();
-  await expect(page.getByText("운영자는 관리 화면에서 회원의 기록을 볼 수 있어요")).toBeVisible();
+  await expect(page.getByText("앱에는 운영자가 회원의 기록을 보는 화면이 없어요")).toBeVisible();
 });
 
 test("화면 모드: 기기 설정을 따르고, 고르면 새로고침해도 유지되며, 이상한 쿠키 값은 무시한다", async ({ browser }) => {
@@ -107,5 +107,23 @@ test("화면 모드: 기기 설정을 따르고, 고르면 새로고침해도 �
   await p.reload();
   await expect(p.getByRole("radio", { name: "기기 설정" })).toHaveAttribute("aria-checked", "true");
   expect(await p.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
+  expect(a.problems).toEqual([]);
+});
+
+test("계정 삭제는 비밀번호가 맞아야 되고, 끝나면 로그인할 수 없다", async ({ browser }) => {
+  const a = await newUser(browser, "e2eset", "떠남");
+  await a.page.goto("/settings");
+  await a.page.getByRole("button", { name: "계정 삭제" }).click();
+  const box = a.page.getByRole("dialog");
+  await box.getByLabel("비밀번호").fill("틀린-비밀번호-입니다");
+  await box.getByRole("button", { name: "삭제하기" }).click();
+  await expect(box.getByRole("alert")).toBeVisible();
+  await box.getByLabel("비밀번호").fill(PASSWORD);
+  await box.getByRole("button", { name: "삭제하기" }).click();
+  await expect(a.page).toHaveURL(/\/login$/);
+  await a.page.getByLabel("아이디").fill(a.handle);
+  await a.page.getByLabel("비밀번호").fill(PASSWORD);
+  await a.page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(a.page.getByRole("alert")).toBeVisible();
   expect(a.problems).toEqual([]);
 });

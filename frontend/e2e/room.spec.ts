@@ -1,20 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { newUser, PHOTO } from "./helpers";
-
-async function postPublic(page: Page, label: string) {
-  await page.goto("/upload");
-  await page.getByTestId("file-input").setInputFiles(PHOTO);
-  await page.getByRole("button", { name: "올리기" }).click();
-  await page.getByLabel("이름").fill(label);
-  await page.getByRole("radio", { name: "전체 공개" }).click();
-  await page.getByRole("button", { name: "기록하기" }).click();
-  await expect(page).toHaveURL(/(\/streak|\/day\/)/);
-  if (page.url().endsWith("/streak")) await page.getByTestId("streak-ok").click();
-}
+import { newUser, post } from "./helpers";
 
 test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → 친구가 내 방을 본다", async ({ browser }) => {
   const a = await newUser(browser, "e2eroom", "방주인");
-  await postPublic(a.page, "바다");
+  await post(a.page, "바다", "전체 공개");
 
   await a.page.goto("/me");
   await a.page.getByRole("link", { name: /내 방/ }).click();
@@ -54,9 +43,8 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
   const before = await beds.count();
   await a.page.getByRole("button", { name: "침대 놓기" }).click();
   await expect(beds).toHaveCount(before + 1);
-  // 잠긴 아이템은 놓을 수 없다
-  await expect(a.page.getByRole("button", { name: "화분 놓기" })).toBeDisabled();
-  await expect(a.page.getByText(/연속 3일 \(최고/)).toBeVisible();
+  // 처음 온 사람도 모든 아이템을 쓸 수 있다
+  await expect(a.page.locator(".room-thing:disabled")).toHaveCount(0);
 
   // 액자에 사진 걸기
   await a.page.getByRole("tab", { name: "액자" }).click();
@@ -99,7 +87,7 @@ test("저장하지 않고 나가면 화면 안에서 한 번 묻는다", async (
   expect(a.problems).toEqual([]);
 });
 
-test("내 캐릭터: 골라서 저장 → 방에서 만나고, 손님도 본다. 친구가 생기면 잠긴 것이 모두 열린다", async ({ browser }) => {
+test("내 캐릭터: 골라서 저장 → 방에서 만나고, 손님도 본다", async ({ browser }) => {
   const a = await newUser(browser, "e2eroom", "나나");
   await a.page.goto("/me/room");
   await expect(a.page.getByTestId("character")).toHaveCount(0);
@@ -111,7 +99,7 @@ test("내 캐릭터: 골라서 저장 → 방에서 만나고, 손님도 본다.
   await a.page.getByRole("radio", { name: "분홍" }).click();
   await expect(a.page.getByRole("button", { name: "단발" })).toHaveAttribute("aria-pressed", "true");
   await a.page.getByRole("tab", { name: "모자" }).click();
-  await expect(a.page.getByRole("button", { name: /왕관/ })).toBeDisabled();
+  await a.page.getByRole("button", { name: "왕관" }).click();
   await a.page.getByRole("button", { name: "저장" }).click();
 
   await expect(a.page).toHaveURL(/\/me\/room$/);
@@ -124,23 +112,6 @@ test("내 캐릭터: 골라서 저장 → 방에서 만나고, 손님도 본다.
   await b.page.goto(`/u/${a.handle}/room`);
   await expect(b.page.getByTestId("character")).toBeVisible();
   await expect(b.page.getByRole("link", { name: "캐릭터 바꾸기" })).toHaveCount(0);
-
-  // 팔로우 요청 → 수락
-  await b.page.goto(`/u/${a.handle}`);
-  await b.page.getByRole("button", { name: "팔로우 요청" }).click();
-  await expect(b.page.getByText("요청 보냄")).toBeVisible();
-  await a.page.goto("/friends");
-  await a.page.getByRole("button", { name: "수락" }).click();
-  await expect(a.page.getByRole("button", { name: "수락" })).toHaveCount(0);
-  for (const p of [a.page, b.page]) {
-    await p.goto("/me/character");
-    await p.getByRole("tab", { name: "모자" }).click();
-    await expect(p.getByRole("button", { name: /왕관/ })).toBeEnabled();
-    await expect(p.getByText("친구 한 명만 생기면 모두 열려요")).toHaveCount(0);
-  }
-  await a.page.getByRole("button", { name: /왕관/ }).click();
-  await a.page.getByRole("button", { name: "저장" }).click();
-  await expect(a.page).toHaveURL(/\/me\/room$/);
   expect(a.problems).toEqual([]);
   expect(b.problems).toEqual([]);
 });

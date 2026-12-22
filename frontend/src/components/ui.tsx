@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { useMe } from "../auth";
-import { errorText } from "../lib/hooks";
+import { api } from "../api/client";
+import { errorText, useLoad } from "../lib/hooks";
 import { Icon } from "./Icon";
 
 export function Avatar({ name, url, size }: { name: string; url?: string | null; size?: "sm" | "lg" | "xl" }) {
@@ -14,12 +14,14 @@ export function Avatar({ name, url, size }: { name: string; url?: string | null;
   return <span className={cls}>{Array.from(name)[0] ?? "?"}</span>;
 }
 
-/** 모든 탭 오른쪽 위: 누르면 바로 내 프로필. */
-export function MeButton() {
-  const me = useMe();
+/** 달력·친구·나 화면의 오른쪽 위: 알림. 화면을 열 때마다 안 읽은 개수를 새로 받는다. */
+export function BellButton() {
+  const unread = useLoad(() => api.get<{ count: number }>("/me/notifications/unread-count"), []);
+  const n = unread.data?.count ?? 0;
   return (
-    <Link className="icon-btn me-btn" to="/me" aria-label="내 프로필" data-testid="me-button">
-      <Avatar name={me.display_name} url={me.avatar_url} size="sm" />
+    <Link className="icon-btn bell" to="/notifications" aria-label={n ? `알림, 안 읽은 알림 ${n}개` : "알림"}>
+      <Icon name="bell" size={25} />
+      {n > 0 && <span className="badge" aria-hidden>{n > 99 ? "99+" : n}</span>}
     </Link>
   );
 }

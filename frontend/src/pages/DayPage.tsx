@@ -72,7 +72,7 @@ export function DayPage() {
         <>
           <div className={photos.length > 1 ? "hero-strip multi" : "hero-strip"} onScroll={onScroll}>
             {photos.map((p, i) => p.media_type === "video" && p.video_url ? (
-              // 영상: 재생 조작이 버튼 안에 있으면 안 되므로 div. 소리는 사용자가 켠다
+              // 예전에 올린 영상: 재생 조작이 버튼 안에 있으면 안 되므로 div. 소리는 사용자가 켠다
               <div key={p.id} className="hero-item" aria-current={i === idx} onClick={() => setSel(i)}>
                 <video className="hero-photo" src={p.video_url} poster={p.image_url} controls playsInline preload="metadata"
                   aria-label={`${i + 1}번째 영상 ${p.label ?? ""}`.trim()} data-testid="day-video" />
@@ -104,8 +104,6 @@ function PhotoInfo({ photo, mine, canInteract, onChange, onDeleted, date, onEdit
   const [msg, setMsg] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
   const [editing, setEditing] = useState(false);
-  const detail = useLoad(() => (mine ? api.get<Photo>(`/photos/${photo.id}`) : Promise.resolve(null)), [photo.id, mine]);
-  const ai = detail.data?.ai;
 
   async function toggleLike() {
     setMsg("");
@@ -149,11 +147,6 @@ function PhotoInfo({ photo, mine, canInteract, onChange, onDeleted, date, onEdit
   return (
     <div className="photo-head">
       <h1 className="title" data-testid="photo-label">{photo.label ?? "이름 없는 기록"}</h1>
-      {ai && ai.label && (ai.status === "done" || ai.status === "low_confidence") && (
-        <div className="ai-line">
-          <Icon name="sparkles" size={15} />AI가 본 것: {ai.label}{ai.confidence != null && ` ${Math.round(ai.confidence * 100)}%`}
-        </div>
-      )}
       <div className="row" style={{ flexWrap: "wrap", gap: 14, marginTop: 10 }}>
         {photo.categories.map((c) => <span key={c.id} className="tag">#{c.name}</span>)}
         <span className="tag" data-testid="visibility"><Icon name={photo.visibility === "private" ? "lock" : photo.visibility === "public" ? "globe" : "users"} size={14} />{VISIBILITY_LABEL[photo.visibility]}</span>

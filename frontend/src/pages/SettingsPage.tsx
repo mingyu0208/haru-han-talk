@@ -6,7 +6,6 @@ import { useAuth, useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { BackBar, ErrorBox, Loading, Section } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
-import { disablePush } from "../lib/push";
 import { WEAK_PASSWORD } from "../lib/password";
 import { savedTheme, saveTheme, type Theme } from "../lib/theme";
 
@@ -21,10 +20,9 @@ export function SettingsPage() {
       <BackBar><h1 className="lead">설정</h1></BackBar>
       <ThemePicker />
       <Categories />
-      {me.has_password && <PasswordForm handle={me.handle} />}
+      <PasswordForm handle={me.handle} />
       <Section title="계정">
         <div className="menu-list">
-          {me.is_admin && <Link to="/admin"><Icon name="shield" size={20} /><span className="grow">관리</span><Icon name="chevron-right" size={18} /></Link>}
           <Link to="/privacy"><Icon name="lock" size={20} /><span className="grow">개인정보 안내</span><Icon name="chevron-right" size={18} /></Link>
           {/* 실수로 누르는 것을 막으려고 한 번 더 묻는다 */}
           {ask
@@ -161,21 +159,18 @@ function PasswordForm({ handle }: { handle: string }) {
   );
 }
 
-/** 계정 삭제 확인(브라우저 경고창 대신 화면 안 상자). 비밀번호, 소셜 전용 계정은 아이디로 본인 확인. */
+/** 계정 삭제 확인(브라우저 경고창 대신 화면 안 상자). 비밀번호로 본인 확인. */
 function WithdrawDialog({ onClose }: { onClose: () => void }) {
-  const me = useMe();
   const nav = useNavigate();
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const label = me.has_password ? "비밀번호" : "아이디";
 
   async function go() {
     setBusy(true);
     setErr("");
     try {
-      await api.delJson("/me", me.has_password ? { password: value } : { handle: value.trim() });
-      await disablePush().catch(() => {});
+      await api.delJson("/me", { password: value });
       window.dispatchEvent(new Event("haru:auth-lost"));
       nav("/login", { replace: true });
     } catch (e) {
@@ -190,9 +185,9 @@ function WithdrawDialog({ onClose }: { onClose: () => void }) {
         <p id="bye-title" className="lead">계정을 삭제할까요?</p>
         <p className="meta">모든 기록과 사진이 지워져요. 댓글·좋아요·팔로우·방도 함께 지워지고 되돌릴 수 없어요.</p>
         <label className="field">
-          <span className="label">{me.has_password ? "비밀번호를 입력해 주세요" : `아이디(${me.handle})를 입력해 주세요`}</span>
+          <span className="label">비밀번호를 입력해 주세요</span>
           <div className="input">
-            <input aria-label={label} type={me.has_password ? "password" : "text"} autoComplete={me.has_password ? "current-password" : "off"}
+            <input aria-label="비밀번호" type="password" autoComplete="current-password"
               value={value} maxLength={256} onChange={(e) => setValue(e.target.value)} />
           </div>
         </label>

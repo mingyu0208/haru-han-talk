@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api } from "../api/client";
-import type { Profile, Room, Streak } from "../api/types";
+import type { Profile, Room } from "../api/types";
 import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { ErrorBox, Loading } from "../components/ui";
@@ -18,14 +18,12 @@ export function RoomPage() {
   const loc = useLocation();
   const room = useLoad(() => api.get<Room>(`/users/${enc(handle)}/room`), [handle]);
   const who = useLoad(() => api.get<Profile>(`/users/${enc(handle)}`), [handle]);
-  const streak = useLoad(() => (mine ? api.get<Streak>("/me/streak") : Promise.resolve(null)), [mine]);
   const name = who.data?.display_name ?? "";
   const look = room.data?.character;
 
-  const s = streak.data;
   const says = mine
     ? [
-        s?.today_done ? `오늘 기록했어요! ${s.current}일째예요` : "오늘은 아직 기록이 없어요",
+        "오늘은 무엇을 남길까요?",
         "액자에 좋아하는 사진을 걸어 봐요",
         "여기가 우리 방이에요",
       ]

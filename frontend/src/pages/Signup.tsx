@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import { Wave } from "../components/Glass";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth";
-import { SocialButtons } from "../components/SocialButtons";
 import { errorText } from "../lib/hooks";
 import { WEAK_PASSWORD } from "../lib/password";
 
@@ -64,7 +63,6 @@ export function Signup() {
         <p className="meta">가입하면 <Link to="/privacy" className="text-link">개인정보 안내</Link>에 적힌 대로 정보를 다루는 데 동의하게 돼요.</p>
         <button className="btn" disabled={busy}>{busy ? "가입하는 중…" : "가입하기"}</button>
       </form>
-      <SocialButtons />
       <div className="foot">
         <Link to="/login" className="link">이미 계정이 있어요</Link>
       </div>

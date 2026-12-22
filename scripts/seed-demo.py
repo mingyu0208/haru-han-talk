@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""개발 서버에 예시 계정 4개와 기록·친구·댓글·대화를 넣는다(눌러 보기·화면 캡처용).
+"""개발 서버에 예시 계정 4개와 기록·친구·댓글을 넣는다(눌러 보기·화면 캡처용).
 
 사용:  cd backend && uv run python ../scripts/seed-demo.py <사진 폴더>
   - 폴더 안의 *.jpg 를 파일 이름 순서로 쓴다. 저장소에는 사진을 넣지 않는다(저작권).
@@ -124,13 +124,6 @@ def main() -> None:
     die(who["seojun_p"].put(f"/photos/{mine[0]}/like"))
     die(who["minji_k"].post(f"/photos/{mine[0]}/comments", json={"body": "여기 어디야? 다음에 같이 가자"}))
     die(who["haru_me"].post(f"/photos/{mine[0]}/comments", json={"body": "학교 앞에 새로 생긴 데야"}))
-    for h, to, text in [
-        ("minji_k", "haru_me", "오늘 올린 거 봤어"),
-        ("haru_me", "minji_k", "토요일에 시간 돼?"),
-        ("minji_k", "haru_me", "응 점심 어때"),
-        ("minji_k", "haru_me", "열두 시에 정문에서 봐"),
-    ]:
-        die(who[h].post(f"/chats/{to}/messages", json={"body": text}))
 
     for handle, (look, layout) in ROOMS.items():
         die(who[handle].put("/me/character", json=dict(zip(LOOK_KEYS, look, strict=True))))

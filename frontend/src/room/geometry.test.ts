@@ -180,9 +180,9 @@ describe("캐릭터", () => {
     expect(Object.keys(CLOTH_COLORS).sort()).toEqual(ids("CLOTH_COLORS"));
   });
 
-  it("무작위로 섞어도 잠긴 모양은 나오지 않는다", () => {
-    const defs = parts.map((p, i) => ({ ...p, name: p.id, unlock: null, unlocked: i % 2 === 0 })) as PartDef[];
-    const open = new Set(defs.filter((d) => d.unlocked).map((d) => d.id));
+  it("무작위로 섞으면 자리마다 목록에 있는 모양이 나온다", () => {
+    const defs = parts.map((p) => ({ ...p, name: p.id })) as PartDef[];
+    const open = new Set(defs.map((d) => d.id));
     for (let i = 0; i < 200; i++) {
       const l = randomLook(defs);
       for (const id of [l.hair, l.face, l.top, l.bottom, l.shoes, l.hat, l.glasses]) if (id) expect(open).toContain(id);

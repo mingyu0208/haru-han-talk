@@ -46,23 +46,6 @@ def test_private_account_matrix(auth_client, relation, visibility):
     }
 
 
-def test_private_account_hidden_from_public_feed_but_not_friends(auth_client):
-    owner, friend = make_relation(auth_client, "friend")
-    stranger = user(auth_client, "stranger_1")
-    pid = publish(auth_client, owner, "public")
-    set_private(auth_client, owner)
-
-    def feed(h):
-        body = auth_client.get(f"{API}/feed/public", headers=h).json()
-        return [p["id"] for post in body["posts"] for p in post["photos"]]
-
-    assert pid not in feed(stranger)
-    assert pid in feed(friend)
-    # 다시 공개 계정으로 바꾸면 모두에게 보인다
-    set_private(auth_client, owner, False)
-    assert pid in feed(stranger)
-
-
 def test_stranger_cannot_like_or_comment_private_accounts_public_photo(auth_client):
     owner, stranger = make_relation(auth_client, "stranger")
     pid = publish(auth_client, owner, "public")

@@ -9,7 +9,6 @@ import { ErrorBox, Loading } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
 import { collides, dragged, firstSpot, nearestFree, onWall, ridersOf } from "../room/geometry";
 import { ItemSprite } from "../room/ItemSprite";
-import { FriendUnlock, lockText } from "../room/locks";
 import { RoomView } from "../room/RoomView";
 
 const enc = encodeURIComponent;
@@ -163,17 +162,15 @@ export function RoomEditPage() {
               const on = (d.kind === "wallpaper" || d.kind === "floor") && layout[d.kind] === d.id;
               return (
                 <li key={d.id}>
-                  <button className={on ? "room-thing on" : "room-thing"} disabled={!d.unlocked} onClick={() => add(d)}
+                  <button className={on ? "room-thing on" : "room-thing"} onClick={() => add(d)}
                     aria-label={`${d.name} ${d.kind === "wallpaper" || d.kind === "floor" ? "고르기" : "놓기"}`}>
                     <span className="room-thing-pic"><ItemSprite id={d.id} /></span>
-                    <span className="room-thing-name">{!d.unlocked && <Icon name="lock" size={12} />}{d.name}</span>
-                    {!d.unlocked && <small className="room-lock">{lockText(d.unlock, defs.data!.best_streak, defs.data!.posts)}</small>}
+                    <span className="room-thing-name">{d.name}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
-          <FriendUnlock defs={defs.data} onGo={() => go("/friends")} />
           </div>
         </>
       )}
