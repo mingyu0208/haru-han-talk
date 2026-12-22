@@ -22,7 +22,7 @@ check "DB·Redis·저장소 준비됨(/health/ready)"     "curl -fsS --max-time 
 check "운영 모드: API 문서(/api/v1/openapi.json) 닫힘" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 $BASE/api/v1/openapi.json)\" = 404 ]"
 check "운영 모드: 준비 상태에 내부 정보 없음"     "! curl -s --max-time 20 $BASE/api/v1/health/ready | grep -q checks"
 check "보안 헤더(CSP) 그대로"                     "curl -sI --max-time 20 $BASE/ | grep -qi \"content-security-policy:.*frame-ancestors 'none'\""
-check "AI 인식 꺼짐(AI_PROVIDER=disabled)"        "grep -qx 'AI_PROVIDER=disabled' .env.live"
+check "없앤 기능의 주소가 닫힘(피드·메신저)"       "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 $BASE/api/v1/feed/public)\" = 404 ] && [ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 $BASE/api/v1/chats)\" = 404 ]"
 check "내 컴퓨터 포트를 바깥에 열지 않음(nginx 포트 없음)" "[ -z \"\$($LIVE port nginx 8080 2>/dev/null)\" ]"
 check "개발용 DB와 분리(haru-live 전용 볼륨)"     "docker volume inspect haru-live_db-data"
 

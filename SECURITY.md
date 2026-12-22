@@ -58,7 +58,7 @@
 | 2-6 | Redis 장애 시 제한이 꺼진 채 로그인 허용 | Redis 오류면 로그인·가입을 503으로 거부(fail closed) | `test_login_fails_closed_when_redis_down`, `test_rate_limiter_fails_closed_when_redis_down` |
 | 2-7 | XSS로 리프레시 토큰 탈취 | 리프레시 토큰은 응답 본문에 없고 `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` 쿠키로만 전달 | `test_login_sets_secure_refresh_cookie`, `smoke-stage2.sh` 쿠키 속성 |
 | 2-8 | DB 유출 시 리프레시 토큰으로 세션 탈취 | DB에는 토큰의 SHA-256만 저장 | `test_login_sets_secure_refresh_cookie`, `test_refresh_token_is_random_and_hashed_with_sha256` |
-| 2-9 | 탈취된 리프레시 토큰 재사용 | 재발급마다 새 토큰으로 교체하고 옛 토큰 폐기. 폐기된 토큰이 다시 오면 **같은 가족(로그인 1회분) 전체 폐기**. 동시 요청은 행 잠금(`FOR UPDATE`)으로 직렬화 | `test_refresh_rotates_token`, `test_reused_refresh_token_revokes_whole_family`, `test_reuse_detection_does_not_touch_other_sessions`, `smoke-stage2.sh` |
+| 2-9 | 탈취된 리프레시 토큰 재사용 | 재발급마다 새 토큰으로 교체하고 옛 토큰 폐기. 폐기된 토큰이 다시 오면 **같은 가족(로그인 1회분) 전체 폐기**. 동시 요청은 행 잠금(`FOR UPDATE`)으로 직렬화. 예외: 교체된 지 10초 안의 재시도는 한 번 더 교체해 준다(아래 "재사용 허용 10초"). 로그아웃은 가족 전체를 폐기 | `test_refresh_rotates_token`, `test_reused_refresh_token_revokes_whole_family`, `test_reuse_detection_does_not_touch_other_sessions`, `test_lost_refresh_response_can_be_retried`, `test_theft_inside_grace_is_still_detected`, `test_logged_out_session_is_not_revived_by_grace`, `smoke-stage2.sh` |
 | 2-10 | CSRF로 재발급 요청 | SameSite=Strict + `X-Requested-With` 헤더 필수(다른 사이트의 폼은 이 헤더를 못 붙임) | `test_refresh_requires_x_requested_with`, `smoke-stage2.sh` "없으면 403" |
 | 2-11 | JWT 위조(`alg=none`, 다른 키, 다른 용도 토큰) | 알고리즘 HS256 고정, `exp`·`iat`·`sub` 필수, `typ=access` 확인 | `test_alg_none_token_rejected`, `test_token_signed_with_other_key_rejected`, `test_token_with_wrong_type_rejected`, `test_garbage_token_rejected` |
 | 2-12 | 만료·탈퇴 후 토큰 사용 | 액세스 15분, 리프레시 14일. 탈퇴(`deleted_at`) 사용자의 토큰은 만료 전이라도 401, 로그인 불가 | `test_expired_access_token_401`, `test_expired_refresh_token_401`, `test_access_token_of_deleted_user_401`, `test_deleted_user_cannot_login` |
@@ -115,6 +115,8 @@
 | 저장소 계정 권한에 Admin 포함 | 앱이 첫 업로드 때 버킷을 만듦 | 1단계 남은 위험과 같음. 배포 시 버킷을 미리 만들고 권한 축소 |
 
 ## 5단계: AI 인식
+
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
 
 공급자: Gemini API 무료 등급(선택 근거·제약은 아래 "AI 공급자" 절).
 
@@ -211,6 +213,8 @@
 
 ## 9단계: 전체 공개 피드
 
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
+
 | # | 위협 | 대응 | 확인 방법 |
 |---|---|---|---|
 | 9-1 | 피드로 친구 공개·나만 보기·숨김·draft·삭제 사진 노출 | 피드 조건은 `visible_photos` + `visibility = public` + `status = published`. 친구여도 친구 공개는 피드에 넣지 않음 | `test_only_public_published_photos`, `smoke-stage9.sh` |
@@ -228,7 +232,7 @@
 | 10-1 | XSS로 토큰 탈취 | access 토큰은 메모리에만(localStorage·sessionStorage 사용 안 함). refresh 토큰은 httpOnly·Secure 쿠키(경로 `/api/v1/auth`)라 스크립트가 읽지 못함 | E2E: 새로고침 후에도 로그인 유지 + 두 저장소 비어 있음 + `document.cookie`에 refresh 없음. `smoke-stage10.sh`: JS 번들에 저장소 사용 없음 |
 | 10-2 | 댓글·라벨·메모에 넣은 스크립트 실행 | 모두 React 텍스트로만 출력(innerHTML 계열 미사용). CSP `script-src 'self'`(인라인 스크립트 없음) + `require-trusted-types-for 'script'` | E2E: `<script>`·`<img onerror>` 댓글이 글자 그대로 보임, CSP·Trusted Types 위반 콘솔 메시지가 나오면 실패 |
 | 10-3 | refresh 엔드포인트 CSRF | refresh는 `X-Requested-With` 헤더 필수(서버 검사, 2단계) + SameSite 쿠키. 화면은 같은 출처에서만 호출 | `client.test.ts` (헤더 누락 시 실패) |
-| 10-4 | 401 폭주·무한 재시도 | refresh는 한 번에 하나만(single-flight), 요청당 재시도 1회, 실패하면 로그아웃 처리 | `client.test.ts` |
+| 10-4 | 401 폭주·무한 재시도 | refresh는 한 번에 하나만(single-flight, 탭끼리는 Web Locks), 요청당 재시도 1회. 서버가 401로 거절할 때만 로그아웃하고 연결 끊김·5xx·429는 "연결이 안 돼요" 화면에서 다시 시도 | `client.test.ts`, E2E `settings.spec.ts` |
 | 10-5 | 서비스 워커가 남의 사진·API 응답을 캐시해 로그아웃 뒤에도 남김 | SW는 `/api/`·`/haru-photos/`를 건너뜀. 캐시는 앱 껍데기(`/assets/`, 첫 화면)만 | `public/sw.js` 코드 검토 |
 | 10-6 | 클릭재킹·정보 노출 | `X-Frame-Options DENY`, `Referrer-Policy no-referrer`, nosniff, COOP, Permissions-Policy. 소스맵 배포 안 함, 이미지 `data:` URI 금지 | `smoke-stage10.sh` (16개 항목) |
 | 10-7 | 화면만 막고 서버는 허용 | 친구 아님·나만 보기 등은 화면에서 안내만 하고 판단은 서버가 함 | E2E: 친구 아닌 사람이 API로 직접 좋아요 → 403 |
@@ -244,6 +248,8 @@
 | 탭을 새로 열 때마다 refresh 호출 | 토큰을 저장소에 두지 않은 대가 | refresh 회전·재사용 탐지(2단계)로 충분하다고 판단 |
 
 ## 소셜 로그인 (구글·카카오, 2026-12-03)
+
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
 
 | # | 위협 | 대응 | 확인 방법 |
 |---|---|---|---|
@@ -273,6 +279,7 @@
 |---|---|---|---|
 | P-1 | 비공개 계정의 전체 공개 사진이 모르는 사람·피드에 노출 | 권한 판단은 계속 `authz.py` 한 곳: 주인이 비공개면 '전체 공개'도 친구에게만(`owner_is_private`) | `test_private_account_matrix`(관계 7종 × 공개범위 4종), `test_private_account_hidden_from_public_feed_but_not_friends`, `test_profile_shows_header_but_not_posts_for_private` |
 | P-2 | 비공개 계정 사진에 모르는 사람이 좋아요·댓글 | 볼 수 없는 사진이므로 404(존재 숨김) | `test_stranger_cannot_like_or_comment_private_accounts_public_photo` |
+| P-4 | 잠긴 아이템·없는 모양을 요청으로 직접 저장, 색 자리에 임의 값(CSS·주소) 넣기 | 서버가 목록에 있는 id만 받고 열림 여부를 다시 검사(422). 색도 id로만 저장 | `test_invalid_character_rejected`, `test_invalid_layout_rejected` |
 | P-3 | 게시물 수로 비공개 사진 개수 추정 | 보는 사람이 볼 수 있는 것만 셈 | `test_profile_post_count_follows_visibility` |
 | P-4 | 남의 프로필·아이디 변경, 엉뚱한 값 저장 | `PATCH /users/me`는 본인만, 아이디는 바꿀 수 없음, 보낸 필드만 바꿈, `is_private`는 엄격한 bool | `test_cannot_change_handle_or_others_profile`, `test_patch_me_only_changes_sent_fields`, `test_patch_me_rejects_bad_values` |
 | P-5 | 프로필 사진으로 위치정보 노출·악성 파일 업로드 | 사진과 같은 처리(매직바이트·재인코딩·메타데이터 제거), 교체·삭제 시 예전 파일 삭제, 시간당 20회 | `test_avatar_is_reencoded_without_metadata`, `test_avatar_rejects_non_images`, `test_avatar_upload_replace_delete`, `test_avatar_rate_limited`, `test_avatar_requires_login` |
@@ -280,6 +287,8 @@
 테스트가 결함을 잡는지 확인(2026-12-03): 비공개 규칙 제거·서브쿼리 별칭 제거·`can_view_posts` 항상 참·예전 사진 안 지움·StrictBool 제거 → 각각 실패.
 
 ## 영상 기록 (10-f, 2026-12-03)
+
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
 
 | # | 위협 | 대응 | 확인 방법 |
 |---|---|---|---|
@@ -324,6 +333,8 @@
 
 ## 연속 기록·저녁 기록 알림 (웹 푸시, 2026-12-03)
 
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
+
 설계: `docs/superpowers/specs/2026-12-03-streak-reminder-design.md`
 
 | # | 위협 | 대응 | 검증 |
@@ -347,6 +358,8 @@
 
 ## 월말 모아보기·내 방 꾸미기 (2026-12-04)
 
+> **2026-12-22 기능 축소**: 모아보기와 아이템 잠금은 없앴다. 방 배치 검사와 액자 사진 권한은 그대로다.
+
 설계: `docs/superpowers/specs/2026-12-04-look-back-design.md`, `docs/superpowers/specs/2026-12-04-room-design.md`
 
 | # | 위협 | 대응 | 검증 |
@@ -366,6 +379,8 @@
 | `ROOM_UNLOCK_ALL_HANDLES`(개발자 전부 열기)가 아이디 기준 | 아이디를 바꾸거나 탈퇴하면 같은 아이디를 남이 가져갈 수 있음. 영향은 그 사람 방 아이템이 열리는 것뿐(다른 권한 없음) | 서버 환경변수로만 설정, 아이디를 바꾸면 값도 함께 바꾸기. 기본은 비어 있음(`test_unlock_all_off_by_default`) |
 
 ## 피드 스토리 (2026-12-04)
+
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
 
 설계: `docs/superpowers/specs/2026-12-04-feed-stories-design.md`
 
@@ -400,6 +415,8 @@
 
 ## 회원 관리: 관리자 메뉴·회원 탈퇴 (2026-12-04)
 
+> **2026-12-22 기능 축소**: 관리자 메뉴는 없앴다. 탈퇴는 남아 있고 본인 확인은 비밀번호로만 한다.
+
 설계: `docs/superpowers/specs/2026-12-04-admin-design.md`. 사용자 결정: 관리자는 모든 기록을 볼 수 있음, 회원에게 따로 알리지 않음("혼자 테스트용"), 열람 기록은 관리자가 볼 수 있게.
 
 | # | 위협 | 대응 | 검증 |
@@ -414,11 +431,13 @@
 
 | 위험 | 이유 | 대응 계획 |
 |---|---|---|
-| 관리자가 모든 기록을 볼 수 있다는 사실을 회원이 모름 | 사용자 결정(혼자 테스트용) | 다른 사람이 실제로 쓰기 시작하면 안내 여부 다시 판단 |
+| 관리자가 모든 기록을 볼 수 있음 | 사용자 결정 | 처음 결정은 "따로 알리지 않음(혼자 테스트용)". 다른 사람이 쓰는 단계가 되어 2026-12-22 개인정보 안내(`/privacy`, 가입 화면에 연결)에 적음. 열람은 `admin_audit`에 남음 |
 | 소셜 로그인 전용 계정은 탈퇴 확인을 아이디 입력으로 함(아이디는 공개 정보라 토큰을 훔친 사람도 탈퇴시킬 수 있음, 보안 검토 지적) | 비밀번호가 없어 다시 확인할 수단이 없음. 공개 시험 서버는 소셜 로그인이 꺼져 있어 이런 계정이 생기지 않음 | **소셜 로그인을 켤 때(고정 주소 전환) 함께**: 탈퇴 직전 구글·카카오 로그인을 한 번 더 거쳐 받은 짧은 확인표로 바꾸기 |
 | 탈퇴 중 파일 삭제가 실패하면 고아 파일이 남음 | 계정 삭제를 먼저 끝내고 파일은 이어서 지움(로그 남김) | 기존 "저장소 고아 파일 정리 작업" 후속 과제와 함께 |
 
 ## 친구 메신저 (2026-12-04)
+
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
 
 | # | 위협 | 대응 | 검증 |
 |---|---|---|---|
@@ -439,7 +458,72 @@
 
 ## AI 공급자
 
+> **2026-12-22 기능 축소**: 이 기능은 없앴다. 아래는 있을 때의 기록이고, 적힌 테스트·점검 스크립트도 함께 없앴다.
+
 - 선택: Gemini API 무료 등급
 - 위험: 무료 등급의 입력·출력은 Google 제품 개선에 쓰이고 사람이 검토할 수 있다. 다른 사용자의 사진을 보내면 제3자 제공 문제가 된다.
 - 결정: 무료 등급은 **개발자 본인 사진으로만** 사용. 실제 사용자 사진을 받기 전에 유료 등급·로컬 모델·동의 절차 중 하나로 전환.
 - 키는 서버 환경변수에만 둔다. 클라이언트는 AI API를 직접 호출하지 않는다.
+
+## 실제 사용자 준비 (2026-12-22)
+
+### 재사용 허용 10초 (2-9의 예외)
+
+문제: 재발급 응답이 도중에 끊기면(새로고침, 터널 끊김) 서버는 토큰을 교체했는데 브라우저에는 옛 쿠키가 남는다. 다음 요청이 "재사용"으로 보여 정상 사용자가 로그아웃됐다.
+
+- 교체된 지 10초 안이고 그 로그인에 살아 있는 토큰이 있으면, 살아 있던 토큰을 폐기하고 새 토큰 하나를 준다. 유효한 토큰은 언제나 하나다.
+- 공격자가 이 10초 안에 훔친 토큰을 쓰면 한 번은 통과한다. 하지만 진짜 사용자의 토큰이 폐기되므로 사용자가 다음에 재발급할 때 재사용으로 드러나 둘 다 끊긴다.
+- 줄어든 것: 10초 안에 쓴 도난 토큰은 즉시가 아니라 다음 재발급 때(보통 15분 안, 사용자가 앱을 쓰지 않으면 더 늦게) 탐지된다.
+- 로그아웃·비밀번호 변경·탐지로 끝난 로그인은 살아 있는 토큰이 없어 되살아나지 않는다.
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| P-1 | 비밀번호가 새도 바꿀 방법이 없음 | `POST /auth/password`: 현재 비밀번호 확인, 가입과 같은 정책, 성공하면 모든 기기의 리프레시 토큰 폐기 후 이 기기에만 새로 발급 | `test_change_password_ends_other_sessions_and_keeps_this_one`, E2E |
+| P-2 | 훔친 액세스 토큰으로 비밀번호를 추측 | 회원당 15분에 5회, 틀리면 400 | `test_guessing_is_limited`, `test_wrong_current_password_400_and_nothing_changes` |
+| P-3 | 무엇이 저장되고 누가 보는지 회원이 모름 | `/privacy`에 코드로 확인한 사실만 적음(저장 항목, 운영자 열람, 백업 보관, 쿠키). 로그인 없이 열림 | E2E |
+| P-4 | 화면 모드 쿠키(`theme`)를 고쳐 화면에 무언가를 넣음 | 비밀이 아닌 값이라 스크립트가 읽는 쿠키를 쓰되 `light`·`dark`가 아니면 버림. 서버는 읽지 않음 | E2E |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 비밀번호를 바꿔도 다른 기기의 액세스 토큰은 최대 15분 유효 | 액세스 토큰은 서버에 저장하지 않음(JWT) | 만료를 짧게 유지 |
+| 비밀번호를 잊으면 찾을 수 없음 | 이메일을 받지 않음 | 받을지 정한 뒤 재설정 기능 |
+| 부적절한 기록을 신고할 수 없음(차단만 있음) | 2단계 계획 | 모르는 사람에게 널리 공개하기 전에 만들 것 |
+| 개인정보 안내에 운영자 연락처가 없음 | 운영자가 정해야 함 | 연락처를 정해 `/privacy`에 추가 |
+| 지운 기록의 이름·메모가 DB에 남음 | 기록 삭제는 표시만(파일은 즉시 삭제) | 안내에 적음. 일정 기간 뒤 완전 삭제 작업 검토 |
+| nginx 접속 기록(IP)의 보관 기간을 정하지 않음 | Docker 기본 로그 설정 | 로그 크기·기간 제한 설정 |
+| `/health/ready`가 업로드 불가를 못 잡음 | 저장소 연결만 확인. 저장소 볼륨 부족으로 업로드가 503이어도 정상으로 나옴 | 볼륨 크기를 1GB로 낮춰 원인은 고침(`infra/storage/entrypoint.sh`). 쓰기 점검 추가 검토 |
+
+## 기능 축소: 공격받을 곳 줄이기 (2026-12-22)
+
+쓰지 않거나 꺼 둔 기능도 코드가 있으면 지켜야 할 대상이다. 핵심 세 가지(사진 달력, 친구 달력, 내 방)만 남기고 코드째 지웠다.
+
+| 없앤 것 | 함께 사라진 위험 |
+|---|---|
+| 전체 공개 피드·스토리 | 모르는 사람의 사진이 저절로 퍼지는 통로, 공개 사진 수집 |
+| 메신저 | 사적인 대화 보관, 전달 권한 실수 |
+| 관리자 열람 | 관리자 계정 하나가 뚫리면 나만 보기 기록까지 모두 노출 |
+| 소셜 로그인 | OAuth 상태값·콜백 처리 실수, 제공자 비밀키 보관 |
+| 영상 올리기(ffmpeg) | 조작된 영상으로 디코더 취약점 공격, 변환을 이용한 CPU 소모 |
+| 웹 푸시·AI | 사용자가 준 주소로 서버가 접속(SSRF), 외부로 사진 전송, API 키 유출 |
+
+| # | 확인할 것 | 결과 | 검증 |
+|---|---|---|---|
+| R-1 | 없앤 주소가 실제로 닫혔는가 | 16개 모두 404. 남은 API 묶음은 auth, comments, health, me, photos, users 뿐 | `test_removed_features.py` |
+| R-2 | 사진 올리기로 영상을 우회해 올릴 수 있는가 | 형식 검사에서 400 | `test_video_upload_is_gone` |
+| R-3 | 예전 `.env`에 남은 키가 기능을 되살리는가 | 설정 항목 자체가 없어 무시됨 | `test_leftover_env_of_removed_features_is_ignored` |
+| R-4 | 탈퇴하면 메신저에 남은 사진도 지워지는가 | 파일과 행 모두 삭제 | `test_withdraw_also_deletes_leftover_chat_photos` |
+| R-5 | 새로 만든 친구 목록의 최근 기록이 비공개 사진을 흘리는가 | `authz.visible_photos`를 그대로 사용. 더 최근의 나만 보기 사진이 있어도 나오지 않음 | `test_following_shows_latest_visible_record_newest_friend_first` |
+| R-6 | 브라우저 권한 | 카메라·마이크 허용과 `media-src blob:`를 뺌 | `web-headers.conf`, smoke-stage10 |
+
+실행 이미지의 파이썬 패키지에서 `httpx`, `imageio-ffmpeg`(ffmpeg 실행 파일), `pywebpush`와 그에 딸린 것들이 빠졌다. nginx의 105MB 영상 업로드 예외도 없앴다(이제 모두 55MB).
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 없앤 기능의 데이터가 DB·저장소에 남음(메시지, 영상, 푸시 주소, 관리자 열람 기록) | 지우면 복구할 수 없어 사용자 확인 전에는 지우지 않음 | 개인정보 안내에 적음. 백업 뒤 표를 지우는 마이그레이션 |
+| 예전에 소셜로만 가입한 계정은 로그인·탈퇴 불가 | 비밀번호가 없음 | 공개 서버에서는 소셜 로그인을 켠 적이 없어 없을 것으로 봄(운영 DB는 확인 못 함). 표를 정리할 때 확인 |
+| 신고 기능 없음 | 차단만 있음 | 피드가 없어 모르는 사람의 사진을 우연히 볼 일은 줄었지만, 널리 공개하기 전에 다시 판단 |
+| Pillow 13.0.0 CVE-2026-137940(2026-12-22 pip-audit, 수정판 없음) | `ImageMath`의 정수 나눗셈과 조작된 TIFF가 있어야 멈춤. 이 앱은 `ImageMath`를 쓰지 않고 TIFF를 매직바이트에서 거부 | 영향 없음으로 판단. 수정판이 나오면 올림 |

@@ -1,71 +1,147 @@
-import type { PointerEvent } from "react";
-import type { RoomLayout, RoomPlaced } from "../api/types";
-import { GRID_H, GRID_W, WALL_ROWS } from "./geometry";
-import { PatternFill, PixelSprite } from "./PixelSprite";
-import { ART_PX, SPRITES } from "./sprites";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { Look, RoomLayout, RoomPlaced } from "../api/types";
+import { Icon } from "../components/Icon";
+import { anchorOf, blocksOf, boxOf, CHAR_CELLS, drawOrder, liftOf, onWall, outlineOf, project, VIEW, type Cell } from "./geometry";
+import { ItemSprite } from "./ItemSprite";
+import { itemAt, loadMask } from "./pick";
+import { SPRITES, UNIT, type Cut } from "./sprites.gen";
+import { usePanZoom } from "./usePanZoom";
+import { Walker } from "./Walker";
 
-/** 아이템 크기(칸)는 그림에서 계산한다(남의 방을 볼 때도 목록 없이 그릴 수 있게) */
-export function sizeOf(id: string): { w: number; h: number } {
-  const s = SPRITES[id];
-  return s ? { w: s.rows[0].length / ART_PX, h: s.rows.length / ART_PX } : { w: 1, h: 1 };
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+/** 그림 픽셀 좌표(뒤쪽 모서리 기준) → 방 안의 % 자리 */
+const place = (x: number, y: number, w: number, h: number) => ({
+  left: pct(VIEW.ox + x, VIEW.w), top: pct(VIEW.oy + y, VIEW.h), width: pct(w, VIEW.w), height: pct(h, VIEW.h),
+});
+const FRAME_DEPTH = 1.6; // 액자 두께(scripts/room-iso.py)
+
+/** 벽과 같은 기울기로 건 사진 */
+function Photo({ p, cut, src }: { p: RoomPlaced; cut: Cut; src: string }) {
+  const s = SPRITES[p.id];
+  const [x0, z0, x1, z1] = s.photo!;
+  const [x, y] = p.flip ? project(FRAME_DEPTH, s.w * UNIT - x0, z1) : project(x0, FRAME_DEPTH, z1);
+  return (
+    <img className="room-photo" src={src} alt="" draggable={false} style={{
+      left: pct(x - cut[4], cut[2]), top: pct(y - cut[5], cut[3]), width: pct(x1 - x0, cut[2]), height: pct(z1 - z0, cut[3]),
+      transform: `skewY(${p.flip ? -26.565 : 26.565}deg)`,
+    }} />
+  );
 }
 
-/** 그리는 순서: 바닥에 까는 것(러그) → 벽 소품·액자 → 가구(아래 칸일수록 앞) */
-function order(items: RoomPlaced[]): [RoomPlaced, number][] {
-  const rank = (p: RoomPlaced) => (SPRITES[p.id]?.flat ? 0 : p.y < WALL_ROWS ? 1 : 2);
-  return items
-    .map((p, i) => [p, i] as [RoomPlaced, number])
-    .sort(([a, ai], [b, bi]) => rank(a) - rank(b) || a.y + sizeOf(a.id).h - (b.y + sizeOf(b.id).h) || ai - bi);
-}
+export type RoomEditing = {
+  selected: number | null;
+  /** 지금 자리에 놓을 수 없음(다른 가구와 부딪침) */
+  bad: boolean;
+  names: Record<string, string>;
+  onSelect: (i: number | null) => void;
+  /** 처음 자리에서 화면 기준으로 끈 거리(그림 픽셀) */
+  onDrag: (i: number, dx: number, dy: number) => void;
+  onDrop: (cancelled: boolean) => void;
+};
 
 type Props = {
   layout: RoomLayout;
   photos: Record<string, string>;
   title?: string;
-  selected?: number | null;
-  /** 아이템 이름(화면 읽기용). 없으면 id */
-  names?: Record<string, string>;
-  /** 꾸미기 화면: 아이템을 누르면(끌기 시작) 호출. i = layout.items 안의 번호 */
-  onItemDown?: (i: number, e: PointerEvent<HTMLButtonElement>) => void;
+  /** 있으면 꾸미기 화면: 아이템을 끌어서 옮길 수 있다 */
+  edit?: RoomEditing;
+  /** 방에 사는 캐릭터 */
+  walker?: { look: Look; name: string; says: string[] };
+  /** 손짓 없는 작은 그림(프로필의 방 문) */
+  still?: boolean;
 };
 
-export function RoomView({ layout, photos, title, selected = null, names = {}, onItemDown }: Props) {
-  const W = GRID_W * ART_PX;
-  const H = GRID_H * ART_PX;
-  const wall = WALL_ROWS * ART_PX;
+export function RoomView({ layout, photos, title, edit, walker, still = false }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const cam = useRef<HTMLDivElement>(null);
+  const world = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<Cell | null>(null);
+  const grabbed = useRef(-1);
+
+  const blocks = useMemo(() => blocksOf(layout), [layout]);
+  const order = useMemo(
+    () => drawOrder(layout.items, walker && at ? { ...at, w: CHAR_CELLS, h: CHAR_CELLS } : undefined),
+    [layout.items, walker, at],
+  );
+  const editing = !!edit;
+  useEffect(() => { if (editing) loadMask(); }, [editing]);
+
+  const scale = () => VIEW.w / (world.current?.getBoundingClientRect().width || VIEW.w);
+  const { onPointerDown, moved, reset, zoom } = usePanZoom(box, cam, edit && {
+    begin: (e) => {
+      // 눈에 보이는 가구를 먼저, 그림 사이 틈을 눌렀으면 윤곽으로
+      const r = world.current!.getBoundingClientRect();
+      const u = VIEW.w / r.width;
+      const hit = (e.target as Element).closest<HTMLElement>("[data-i]");
+      const i = itemAt(layout.items, order, (e.clientX - r.left) * u, (e.clientY - r.top) * u) ?? (hit ? Number(hit.dataset.i) : null);
+      if (i === null) return false;
+      grabbed.current = i;
+      edit.onSelect(grabbed.current);
+      return true;
+    },
+    move: (dx, dy) => { const s = scale(); edit.onDrag(grabbed.current, dx * s, dy * s); },
+    end: edit.onDrop,
+  }, edit && (() => edit.onSelect(null)));
+
+  // 화살표 키로도 한 칸씩 옮긴다
+  function onKey(e: KeyboardEvent, i: number) {
+    const p = layout.items[i];
+    const u = UNIT;
+    const steps: Record<string, [number, number]> = onWall(p.id)
+      ? { ArrowLeft: [-u, p.flip ? u / 2 : -u / 2], ArrowRight: [u, p.flip ? -u / 2 : u / 2], ArrowUp: [0, -u], ArrowDown: [0, u] }
+      : { ArrowLeft: [-u, -u / 2], ArrowRight: [u, u / 2], ArrowUp: [u, -u / 2], ArrowDown: [-u, u / 2] };
+    const d = steps[e.key];
+    if (!d || !edit) return;
+    e.preventDefault();
+    edit.onSelect(i);
+    edit.onDrag(i, d[0], d[1]);
+    edit.onDrop(false);
+  }
+
+  const z = new Map(order.map((i, n) => [i, n + 1]));
+
+  const bg = (id: string) => {
+    const c = SPRITES[id]?.r;
+    return c && <div className="room-bg" style={place(c[4], c[5], c[2], c[3])}><ItemSprite id={id} /></div>;
+  };
   return (
-    <div className="room" data-testid="room" role="img" aria-label={title ?? "방"}>
-      <svg className="room-bg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden>
-        <PatternFill id={layout.wallpaper} x={0} y={0} w={W} h={wall} />
-        <PatternFill id={layout.floor} x={0} y={wall} w={W} h={H - wall} />
-        <rect x={0} y={wall - 1} width={W} height={1} fill="#a0663a" />
-      </svg>
-      {order(layout.items).map(([p, i]) => {
-        const { w, h } = sizeOf(p.id);
-        const style = { left: `${(p.x / GRID_W) * 100}%`, top: `${(p.y / GRID_H) * 100}%`, width: `${(w / GRID_W) * 100}%`, height: `${(h / GRID_H) * 100}%` };
-        const photo = p.photo_id ? photos[p.photo_id] : undefined;
-        const inset = SPRITES[p.id]?.photo;
-        const inner = (
-          <>
-            <PixelSprite id={p.id} flip={p.flip} />
-            {photo && inset && (
-              <img className="room-photo" src={photo} alt="" draggable={false} style={{
-                left: `${(inset.x / (w * ART_PX)) * 100}%`, top: `${(inset.y / (h * ART_PX)) * 100}%`,
-                width: `${(inset.w / (w * ART_PX)) * 100}%`, height: `${(inset.h / (h * ART_PX)) * 100}%`,
-              }} />
-            )}
-          </>
-        );
-        return onItemDown ? (
-          <button key={i} type="button" className={selected === i ? "room-item on" : "room-item"} style={style}
-            data-testid={`room-item-${p.id}`} aria-label={`${names[p.id] ?? p.id} 옮기기`} aria-pressed={selected === i}
-            onPointerDown={(e) => onItemDown(i, e)}>
-            {inner}
-          </button>
-        ) : (
-          <div key={i} className="room-item" style={style} data-testid={`room-item-${p.id}`}>{inner}</div>
-        );
-      })}
+    <div ref={box} className={still ? "room still" : "room"} data-testid={still ? undefined : "room"} role={still ? undefined : "group"}
+      aria-label={still ? undefined : title ?? "방"} onPointerDown={still ? undefined : onPointerDown}>
+      <div ref={cam} className="room-cam">
+        <div ref={world} className="room-world" data-testid={still ? undefined : "room-world"}>
+          {bg(layout.floor)}
+          {bg(layout.wallpaper)}
+          {layout.items.map((p, i) => {
+            const s = SPRITES[p.id];
+            if (!s) return null;
+            const cut = (p.flip && s.l) || s.r;
+            const [ax, ay] = anchorOf(p, liftOf(layout.items, i));
+            const on = edit?.selected === i;
+            const src = p.photo_id && s.photo ? photos[p.photo_id] : undefined;
+            const style = { ...place(ax + cut[4], ay + cut[5], cut[2], cut[3]), zIndex: z.get(i) };
+            const inner = <><ItemSprite id={p.id} flip={p.flip} />{src && <Photo p={p} cut={cut} src={src} />}</>;
+            if (!edit) return <div key={i} className="room-item" style={style} data-testid={still ? undefined : `room-item-${p.id}`}>{inner}</div>;
+            return (
+              <button key={i} type="button" data-i={i} className={on ? `room-item on${edit.bad ? " bad" : ""}` : "room-item"} style={style}
+                data-testid={`room-item-${p.id}`} data-at={`${boxOf(p).x},${boxOf(p).y}`} aria-label={`${edit.names[p.id] ?? p.id} 옮기기`} aria-pressed={on}
+                onClick={(e) => e.detail === 0 && edit.onSelect(i)} onKeyDown={(e) => onKey(e, i)}>
+                {inner}
+                <svg className="room-hit" viewBox={`0 0 ${cut[2]} ${cut[3]}`} aria-hidden>
+                  <polygon points={outlineOf(p).map(([x, y]) => `${x - cut[4]},${y - cut[5]}`).join(" ")} />
+                </svg>
+              </button>
+            );
+          })}
+          {walker && <Walker {...walker} blocks={blocks} z={z.get(-1) ?? 1} still={still} onCell={setAt} />}
+        </div>
+      </div>
+      {!still && (
+        <div className="room-zoom">
+          {moved && <button type="button" aria-label="처음 크기로" onClick={reset}><Icon name="fit" size={18} /></button>}
+          <button type="button" aria-label="축소" onClick={() => zoom(1 / 1.5)}><Icon name="minus" size={18} /></button>
+          <button type="button" aria-label="확대" onClick={() => zoom(1.5)}><Icon name="plus" size={18} /></button>
+        </div>
+      )}
     </div>
   );
 }

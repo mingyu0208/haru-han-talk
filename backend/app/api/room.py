@@ -1,79 +1,32 @@
-"""내 방 꾸미기: 아이템 열림, 방 보기·저장.
+"""내 방 꾸미기: 아이템 목록, 방 보기·저장, 내 캐릭터.
 
 설계 docs/superpowers/specs/2026-12-04-room-design.md
 """
 
 import uuid
-from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StrictBool
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.api.users import _owner, _status
 from app.authz import visible_photos
 from app.core.errors import AppError
-from app.core.time import kst_today
-from app.models import Photo, Room, RoomUnlock, User
+from app.models import Character, Photo, Room, User
 from app.room.catalog import (
     CATALOG,
     DEFAULT_LAYOUT,
+    LAYOUT_V,
     MAX_ITEMS,
     clean_layout,
-    meets,
     validate_layout,
 )
-from app.streak import compute_streak, published_days
+from app.room.character import PARTS, validate_look
 
 router = APIRouter(tags=["room"])
-
-
-def progress(db: Session, user: User) -> tuple[int, int]:
-    """(최고 연속 기록, 기록 수). 기록 수는 게시됐고 지우지 않은 내 사진."""
-    today = kst_today()
-    best = compute_streak(published_days(db, user.id, today), today).best
-    posts = db.scalar(
-        select(func.count()).where(
-            Photo.owner_id == user.id, Photo.status == "published", Photo.deleted_at.is_(None)
-        )
-    )
-    return best, posts or 0
-
-
-def unlocked_items(
-    db: Session, user: User, best: int, posts: int, unlock_all: bool = False
-) -> dict[str, datetime | None]:
-    """열린 아이템 → 열린 시각(처음부터 아이템은 None).
-
-    새로 조건을 채운 것은 room_unlocks에 남긴다(다시 잠기지 않게).
-    unlock_all(개발자 아이디)이면 전부 열림. 표에는 남기지 않아 설정을 빼면 원래대로.
-    """
-    if unlock_all:
-        return {i: None for i in CATALOG}
-    reached = [i.id for i in CATALOG.values() if i.unlock and meets(i.unlock, best, posts)]
-    if reached:
-        db.execute(
-            insert(RoomUnlock)
-            .values([{"user_id": user.id, "item_id": i} for i in reached])
-            .on_conflict_do_nothing()
-        )
-        db.commit()
-    saved = dict(
-        db.execute(
-            select(RoomUnlock.item_id, RoomUnlock.unlocked_at).where(RoomUnlock.user_id == user.id)
-        ).all()
-    )
-    out: dict[str, datetime | None] = {i.id: None for i in CATALOG.values() if i.unlock is None}
-    out.update({k: v for k, v in saved.items() if k in CATALOG})
-    return out
-
-
-def _is_dev(request: Request, me: User) -> bool:
-    return me.handle in request.app.state.settings.room_unlock_all
 
 
 class ItemOut(BaseModel):
@@ -83,40 +36,28 @@ class ItemOut(BaseModel):
     w: int
     h: int
     flat: bool
-    unlock: dict[str, int] | None
-    unlocked: bool
-    unlocked_at: datetime | None
+
+
+class PartOut(BaseModel):
+    id: str
+    slot: str
+    name: str
 
 
 class ItemsOut(BaseModel):
-    best_streak: int
-    posts: int
     items: list[ItemOut]
+    parts: list[PartOut]
 
 
 @router.get("/me/room/items", response_model=ItemsOut)
-def room_items(
-    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
-):
-    best, posts = progress(db, me)
-    opened = unlocked_items(db, me, best, posts, _is_dev(request, me))
+def room_items(_: User = Depends(get_current_user)):
+    """고를 수 있는 아이템·캐릭터 모양 전부. 잠금은 없다."""
     return ItemsOut(
-        best_streak=best,
-        posts=posts,
         items=[
-            ItemOut(
-                id=i.id,
-                kind=i.kind,
-                name=i.name,
-                w=i.w,
-                h=i.h,
-                flat=i.flat,
-                unlock=i.unlock,
-                unlocked=i.id in opened,
-                unlocked_at=opened.get(i.id),
-            )
+            ItemOut(id=i.id, kind=i.kind, name=i.name, w=i.w, h=i.h, flat=i.flat)
             for i in CATALOG.values()
         ],
+        parts=[PartOut(id=p.id, slot=p.slot, name=p.name) for p in PARTS.values()],
     )
 
 
@@ -151,7 +92,26 @@ class LayoutOut(BaseModel):
     items: list[PlacedOut]
 
 
+PartId = Annotated[str, Field(max_length=32)]
+
+
+class Look(BaseModel):
+    skin: PartId
+    hair: PartId
+    hair_color: PartId
+    face: PartId
+    top: PartId
+    top_color: PartId
+    bottom: PartId
+    bottom_color: PartId
+    shoes: PartId
+    shoes_color: PartId
+    hat: PartId | None = None
+    glasses: PartId | None = None
+
+
 class RoomOut(BaseModel):
+    character: Look | None  # 아직 만들지 않았으면 None
     layout: LayoutOut
     photos: dict[str, str]  # 액자 사진 id → 썸네일 URL (보는 사람이 볼 수 있는 것만)
 
@@ -177,7 +137,11 @@ def _room_out(request: Request, db: Session, viewer: User, owner: User) -> RoomO
         ).all()
         storage = request.app.state.storage
         photos = {str(pid): storage.presign(key) for pid, key in rows}
-    return RoomOut(layout=LayoutOut(**layout), photos=photos)
+    character = db.get(Character, owner.id)
+    look = character.look if character else None
+    if look and validate_look(look):
+        look = None  # 목록에서 빠진 모양이 들어 있으면 다시 만들게 한다
+    return RoomOut(character=look, layout=LayoutOut(**layout), photos=photos)
 
 
 @router.get("/users/{handle}/room", response_model=RoomOut)
@@ -221,12 +185,11 @@ def save_room(
                 )
             )
         }
-    best, posts = progress(db, me)
-    opened = unlocked_items(db, me, best, posts, _is_dev(request, me))
-    errors = validate_layout(layout, set(opened), own)
+    errors = validate_layout(layout, own)
     if errors:
         msg = "방 배치를 저장할 수 없습니다: " + ", ".join(errors[:5])
         raise AppError(422, "ROOM_INVALID", msg)
+    layout["v"] = LAYOUT_V
     row = db.get(Room, me.id)
     if row is None:
         db.add(Room(user_id=me.id, layout=layout))
@@ -234,3 +197,23 @@ def save_room(
         row.layout = layout
     db.commit()
     return _room_out(request, db, me, me)
+
+
+@router.put("/me/character", response_model=Look)
+def save_character(
+    body: Look,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    look = body.model_dump()
+    errors = validate_look(look)
+    if errors:
+        msg = "캐릭터를 저장할 수 없습니다: " + ", ".join(errors[:5])
+        raise AppError(422, "CHARACTER_INVALID", msg)
+    row = db.get(Character, me.id)
+    if row is None:
+        db.add(Character(user_id=me.id, look=look))
+    else:
+        row.look = look
+    db.commit()
+    return look

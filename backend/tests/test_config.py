@@ -20,23 +20,15 @@ def test_placeholder_secret_rejected_in_prod_only():
         make_settings(app_env="prod", s3_secret_key="change-me-s3")
 
 
-def test_gemini_requires_key_and_model():
-    with pytest.raises(ValidationError, match="GEMINI"):
-        make_settings(ai_provider="gemini")
-    s = make_settings(ai_provider="gemini", gemini_api_key="k", gemini_model="m")
-    assert s.ai_provider == "gemini"
-
-
 def test_secrets_not_exposed_in_repr():
     s = make_settings(jwt_secret="super-secret-value-" + "x" * 30)
     assert "super-secret-value" not in repr(s)
     assert "super-secret-value" not in str(s.model_dump())
 
 
-def test_vapid_keys_must_come_together():
-    with pytest.raises(ValidationError, match="VAPID"):
-        make_settings(vapid_public_key="pub")
-    with pytest.raises(ValidationError, match="VAPID"):
-        make_settings(vapid_private_key="priv")
-    assert make_settings().push_enabled is False
-    assert make_settings(vapid_public_key="pub", vapid_private_key="priv").push_enabled is True
+def test_leftover_env_of_removed_features_is_ignored(monkeypatch):
+    """예전 .env에 남은 AI·소셜·푸시·관리자 값이 있어도 서버가 뜨고, 아무 기능도 켜지지 않는다."""
+    for k in ("AI_PROVIDER", "GOOGLE_CLIENT_ID", "VAPID_PRIVATE_KEY", "ADMIN_USER_IDS"):
+        monkeypatch.setenv(k, "left-over")
+    s = make_settings()
+    assert not any(hasattr(s, k) for k in ("ai_provider", "google_client_id", "admin_user_ids"))

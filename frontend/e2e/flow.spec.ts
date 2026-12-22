@@ -1,26 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { kstToday, newUser, passStreak, PHOTO } from "./helpers";
+import { kstToday, newUser, PHOTO, post } from "./helpers";
 
 const XSS = `<script>alert("xss")</script><img src=x onerror="alert('xss2')">`;
 
-test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 → 친구 달력 → 좋아요·댓글 → 알림", async ({ browser }) => {
+test("가입 → 업로드 → 달력 → 친구 요청·수락 → 친구 달력 → 좋아요·댓글 → 알림", async ({ browser }) => {
   const today = kstToday();
 
   // 1) A 가입(자동 로그인)
   const a = await newUser(browser, "e2ea", "에이");
 
-  // 2) 업로드: AI가 꺼진 개발 환경이므로 '직접 입력' 안내가 나와야 한다
-  await a.page.getByRole("link", { name: "사진 올리기" }).click();
-  await a.page.getByRole("link", { name: "앨범에서 고르기" }).click(); // 휴대폰은 + 가 카메라 → 앨범으로
-  await a.page.getByTestId("file-input").setInputFiles(PHOTO);
-  await a.page.getByRole("button", { name: "올리기" }).click();
-  await expect(a.page.getByTestId("ai-disabled")).toBeVisible();
-  await a.page.getByLabel("이름").fill("치즈버거");
-  await a.page.getByRole("radio", { name: "친구 공개" }).click();
-  await a.page.getByRole("button", { name: "기록하기" }).click();
-
-  // 그날 첫 기록 → 축하 화면 → 확인 후 그날 상세
-  await passStreak(a.page, a.handle);
+  // 2) 업로드
+  await post(a.page, "치즈버거", "친구 공개");
   await expect(a.page.getByTestId("photo-label")).toHaveText("치즈버거");
   await expect(a.page.getByTestId("visibility")).toHaveText("친구 공개");
 
@@ -35,9 +25,9 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   const b = await newUser(browser, "e2eb", "비이");
   await b.page.goto(`/u/${a.handle}`);
   await expect(b.page.getByTestId("profile-name")).toHaveText("에이");
-  // 친구 공개 기록이라 아직 격자에도 숫자에도 없다
+  // 친구 공개 기록이라 아직 달력에도 숫자에도 없다
   await expect(b.page.getByTestId("count-posts")).toHaveText("0");
-  await expect(b.page.getByText("볼 수 있는 기록이 아직 없어요.")).toBeVisible();
+  await expect(b.page.getByText("이번 달에 볼 수 있는 기록이 없어요.")).toBeVisible();
 
   // B → A 팔로우 요청(친구 화면의 정확히 일치 검색)
   await b.page.goto("/friends");
@@ -54,14 +44,14 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
 
   // 6) B가 친구 달력에서 A의 사진을 본다
   await b.page.goto("/friends");
-  await b.page.getByTestId("following").filter({ hasText: a.handle }).click();
-  // 프로필은 기록 격자가 먼저, '달력' 탭으로 달력을 본다
-  await b.page.getByRole("tab", { name: "달력" }).click();
+  const friend = b.page.getByTestId("following").filter({ hasText: "에이" });
+  await expect(friend).toContainText("기록했어요"); // 최근 기록 시각과 사진이 목록에 보인다
+  await expect(friend.locator("img.latest")).toBeVisible();
+  await friend.click();
+  // 친구 프로필은 달력이 먼저
   const friendCell = b.page.locator(`[data-date="${today}"]`);
   await expect(friendCell.locator("img.thumb")).toBeVisible();
-  await friendCell.click(); // 기록한 날 칸 → 그날 사진 스토리 → 그날 기록 보기
-  await expect(b.page.getByTestId("day-story-stage")).toBeVisible();
-  await b.page.getByRole("link", { name: "그날 기록 보기" }).click();
+  await friendCell.click(); // 기록한 날 칸 → 그날 기록
   await expect(b.page.getByTestId("photo-label")).toHaveText("치즈버거");
 
   // 7) 좋아요
@@ -86,8 +76,9 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
   // 리프레시 쿠키는 JS로 읽을 수 없다(httpOnly)
   expect(await b.page.evaluate(() => document.cookie)).not.toContain("refresh_token");
 
-  // 9) A의 알림: 팔로우 요청·좋아요·댓글
-  await a.page.goto("/notifications");
+  // 9) A의 알림: 팔로우 요청·좋아요·댓글(위쪽 종에 개수)
+  await a.page.goto("/");
+  await a.page.getByRole("link", { name: "알림, 안 읽은 알림 3개" }).click();
   const notes = a.page.getByTestId("notification");
   await expect(notes.filter({ hasText: "좋아해요" })).toHaveCount(1);
   await expect(notes.filter({ hasText: "댓글을 남겼어요" })).toHaveCount(1);
@@ -151,52 +142,23 @@ test("가입 → 업로드 → AI 확인 → 달력 → 친구 요청·수락 �
 
 test("친구가 아니면 전체 공개 사진을 보기만 할 수 있다(좋아요는 서버가 403)", async ({ browser }) => {
   const owner = await newUser(browser, "e2ep", "공개주인");
-  await owner.page.getByRole("link", { name: "사진 올리기" }).click();
-  await owner.page.getByRole("link", { name: "앨범에서 고르기" }).click(); // 휴대폰은 + 가 카메라 → 앨범으로
-  await owner.page.getByTestId("file-input").setInputFiles(PHOTO);
-  await owner.page.getByRole("button", { name: "올리기" }).click();
-  await owner.page.getByLabel("이름").fill("한강 러닝");
-  await owner.page.getByRole("radio", { name: "전체 공개" }).click();
-  await owner.page.getByRole("button", { name: "기록하기" }).click();
-  await passStreak(owner.page, owner.handle);
-  await expect(owner.page.getByTestId("photo-label")).toHaveText("한강 러닝");
-  // 같은 날 한 장 더: 피드에는 따로가 아니라 한 칸에 묶여 옆으로 넘긴다
-  await owner.page.getByRole("link", { name: "이날 사진 더 올리기" }).click();
-  await owner.page.getByTestId("file-input").setInputFiles(PHOTO);
-  await owner.page.getByRole("button", { name: "올리기" }).click();
-  await owner.page.getByLabel("이름").fill("국수");
-  await owner.page.getByRole("radio", { name: "전체 공개" }).click();
-  await owner.page.getByRole("button", { name: "기록하기" }).click();
-  await expect(owner.page.getByRole("img", { name: "국수", exact: true })).toBeVisible();
-
+  await post(owner.page, "한강 러닝", "전체 공개");
   const viewer = await newUser(browser, "e2ev", "구경꾼");
-  await viewer.page.getByRole("link", { name: "피드" }).click();
-  // 피드는 화면 가득 한 묶음(한 사람의 하루)씩. 이전 실행 계정이 섞여 있으니 이번 주인이 나올 때까지 넘긴다
-  const owner_ = viewer.page.getByTestId("feed-owner");
-  const stage = viewer.page.getByTestId("feed-stage");
-  await expect(stage).toBeVisible();
-  for (let n = 0; n < 30 && (await owner_.getAttribute("href")) !== `/u/${owner.handle}`; n++) {
-    const box = (await stage.boundingBox())!;
-    await stage.click({ position: { x: box.width - 20, y: box.height / 2 } });
-  }
-  await expect(owner_).toHaveAttribute("href", `/u/${owner.handle}`);
-  // 같은 날 두 장은 한 묶음: 한강 러닝 → 국수
-  await expect(viewer.page.getByText("한강 러닝")).toBeVisible();
-  await expect(viewer.page.getByTestId("feed-bar")).toHaveCount(2);
-  await viewer.page.getByRole("link", { name: "그날 기록 보기" }).click();
+  await viewer.page.goto(`/u/${owner.handle}`);
+  await viewer.page.locator(`[data-date="${kstToday()}"]`).click();
   await expect(viewer.page.getByTestId("photo-label")).toHaveText("한강 러닝");
   await expect(viewer.page.getByText("좋아요와 댓글은 친구만 남길 수 있어요")).toBeVisible();
   await expect(viewer.page.getByRole("button", { name: "좋아요" })).toBeDisabled();
   await expect(viewer.page.getByRole("textbox", { name: "댓글" })).toHaveCount(0);
 
   // 화면을 우회해 API를 직접 불러도 서버가 막는다
-  const status = await viewer.page.evaluate(async () => {
+  const status = await viewer.page.evaluate(async (owner) => {
     const r = await fetch("/api/v1/auth/refresh", { method: "POST", headers: { "X-Requested-With": "XMLHttpRequest" } });
     const { access_token } = await r.json();
-    const feed = await (await fetch("/api/v1/feed/public", { headers: { Authorization: `Bearer ${access_token}` } })).json();
-    const id = feed.posts[0].photos[0].id;
+    const feed = await (await fetch(`/api/v1/users/${owner}/photos`, { headers: { Authorization: `Bearer ${access_token}` } })).json();
+    const id = feed.photos[0].id;
     return (await fetch(`/api/v1/photos/${id}/like`, { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } })).status;
-  });
+  }, owner.handle);
   expect(status).toBe(403);
 
   expect(owner.problems).toEqual([]);
@@ -213,7 +175,7 @@ test("로그인 실패 문구는 아이디 없음/비밀번호 틀림이 같다"
 });
 
 test("로그인하지 않으면 어떤 화면도 볼 수 없다", async ({ page }) => {
-  for (const path of ["/", "/feed", "/friends", "/notifications", "/upload", "/u/someone"]) {
+  for (const path of ["/", "/friends", "/notifications", "/upload", "/u/someone"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login$/);
   }

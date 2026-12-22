@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { Notification, Page, Photo } from "../api/types";
 import { useMe } from "../auth";
-import { Avatar, ErrorBox, Loading, MeButton } from "../components/ui";
+import { Avatar, BackBar, ErrorBox, Loading, MoreButton } from "../components/ui";
 import { relativeTime } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
@@ -50,19 +50,17 @@ export function NotificationsPage() {
   }
 
   return (
-    <div className="screen">
-      <div className="bar">
-        <h1 className="display grow">알림</h1>
-        {list.some((n) => !n.read) && <button className="link" onClick={readAll}>모두 읽음</button>}
-        <MeButton />
-      </div>
+    <div className="screen bare">
+      <BackBar right={list.some((n) => !n.read) && <button className="link" onClick={readAll}>모두 읽음</button>}>
+        <h1 className="lead">알림</h1>
+      </BackBar>
       {first.loading && <Loading />}
-      {first.error && <ErrorBox text={errorText(first.error)} />}
+      {first.error && <ErrorBox text={errorText(first.error)} onRetry={first.reload} />}
       {msg && <ErrorBox text={msg} />}
       {first.data && !list.length && <p className="empty">새 알림이 없어요. 친구가 좋아요나 댓글을 남기면 여기에 와요.</p>}
       {list.map((n) => (
         <button key={n.id} className={n.read ? "notif" : "notif unread"} onClick={() => open(n)} data-testid="notification">
-          <Avatar name={n.actor.display_name} />
+          <Avatar name={n.actor.display_name} url={n.actor.avatar_url} />
           <div className="txt">
             <b>{n.actor.display_name}</b>{TEXT[n.type] ?? "님의 새 소식이 있어요"}
             <div className="meta">{relativeTime(n.created_at)}</div>
@@ -70,11 +68,11 @@ export function NotificationsPage() {
         </button>
       ))}
       {next && (
-        <button className="link" onClick={async () => {
+        <MoreButton onMore={async () => {
           const r = await api.get<Page<"notifications", Notification>>(`/me/notifications?cursor=${encodeURIComponent(next)}`);
           setExtra((x) => [...x, ...r.notifications]);
           setCursor(r.next_cursor);
-        }}>더 보기</button>
+        }} />
       )}
     </div>
   );

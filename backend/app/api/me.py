@@ -4,7 +4,7 @@ import base64
 import logging
 import unicodedata
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
@@ -12,16 +12,13 @@ from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
-from app.api.admin import is_admin
 from app.api.deps import enforce_rate_limit, get_current_user, get_db
 from app.api.photos import process_uploads
 from app.auth.passwords import verify_password
-from app.authz import blocked_between
+from app.authz import blocked_between, visible_photos
 from app.core.errors import AppError
-from app.core.time import kst_today
 from app.models import Block, ChatMessage, Friendship, Notification, Photo, User
 from app.notify import notify
-from app.streak import compute_streak, published_days
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/me", tags=["me"])
@@ -36,13 +33,6 @@ class MeOut(BaseModel):
     bio: str
     is_private: bool
     avatar_url: str | None
-    reminders_enabled: bool
-    recap_seen_month: str | None
-    is_admin: bool  # ADMIN_USER_IDS 에 있으면 관리 메뉴가 보인다
-    has_password: bool  # 소셜 로그인 전용이면 False(탈퇴 확인을 아이디로)
-
-
-YearMonth = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", strict=True)]
 
 
 class MeIn(BaseModel):
@@ -51,9 +41,6 @@ class MeIn(BaseModel):
     display_name: str | None = None
     bio: str | None = Field(default=None, max_length=300)  # 최종 길이(150)는 정리 후 검사
     is_private: StrictBool | None = None  # "yes" 같은 값을 참으로 바꿔 받지 않음
-    reminders_enabled: StrictBool | None = None  # 저녁 기록 알림
-    # 모아보기 카드를 본 달. 앞으로만 간다(지난 달을 다시 봐도 줄지 않음)
-    recap_seen_month: YearMonth | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -77,9 +64,9 @@ class MeIn(BaseModel):
             raise ValueError("150자, 4줄까지, 제어문자 금지")
         return v
 
-    @field_validator("is_private", "reminders_enabled", "recap_seen_month")
+    @field_validator("is_private")
     @classmethod
-    def _priv(cls, v: bool | str | None) -> bool | str:
+    def _priv(cls, v: bool | None) -> bool:
         if v is None:
             raise ValueError("null 불가")
         return v
@@ -88,6 +75,7 @@ class MeIn(BaseModel):
 class UserRef(BaseModel):
     handle: str
     display_name: str
+    avatar_url: str | None
 
 
 class UserList(BaseModel):
@@ -98,11 +86,20 @@ class RequestOut(BaseModel):
     id: uuid.UUID
     handle: str
     display_name: str
+    avatar_url: str | None
     created_at: datetime
 
 
 class RequestList(BaseModel):
     requests: list[RequestOut]
+
+
+def _avatar(request: Request, key: str | None) -> str | None:
+    return request.app.state.storage.presign(key) if key else None
+
+
+def _ref(request: Request, handle: str, name: str, avatar_key: str | None) -> UserRef:
+    return UserRef(handle=handle, display_name=name, avatar_url=_avatar(request, avatar_key))
 
 
 def _me_out(request: Request, u: User) -> MeOut:
@@ -112,11 +109,7 @@ def _me_out(request: Request, u: User) -> MeOut:
         display_name=u.display_name,
         bio=u.bio,
         is_private=u.is_private,
-        reminders_enabled=u.reminders_enabled,
-        recap_seen_month=u.recap_seen_month,
-        avatar_url=request.app.state.storage.presign(u.avatar_key) if u.avatar_key else None,
-        is_admin=is_admin(request, u),
-        has_password=u.password_hash is not None,
+        avatar_url=_avatar(request, u.avatar_key),
     )
 
 
@@ -126,10 +119,7 @@ def get_me(request: Request, me: User = Depends(get_current_user)):
 
 
 class WithdrawIn(BaseModel):
-    """본인 확인: 비밀번호. 소셜 로그인 전용 계정(비밀번호 없음)은 자기 아이디."""
-
-    password: Annotated[str | None, Field(max_length=256)] = None
-    handle: Annotated[str | None, Field(max_length=64)] = None
+    password: Annotated[str, Field(max_length=256)]  # 본인 확인
 
 
 @router.delete("", status_code=204)
@@ -141,16 +131,11 @@ def withdraw(
 ):
     """회원 탈퇴: 사진·영상·프로필 사진 파일을 지우고 사용자 행을 지운다.
 
-    사진·좋아요·댓글·알림·팔로우·차단·방·스토리 본 기록·토큰은
-    DB의 ON DELETE CASCADE로 함께 지워진다.
-    아이디는 다시 쓸 수 있게 된다. 관리자 열람 기록은 아이디 글자로 남는다(SET NULL).
+    사진·좋아요·댓글·알림·팔로우·차단·방·토큰, 없앤 기능이 남긴 기록(메시지 등)은
+    DB의 ON DELETE CASCADE로 함께 지워진다. 아이디는 다시 쓸 수 있게 된다.
     """
     enforce_rate_limit(request, [(f"withdraw:{me.id}", 5, 3600)])
-    if me.password_hash:
-        ok = body.password is not None and verify_password(me.password_hash, body.password)
-    else:
-        ok = body.handle == me.handle
-    if not ok:
+    if not verify_password(me.password_hash, body.password):
         raise AppError(401, "WITHDRAW_CONFIRM_FAILED", "본인 확인에 실패했어요.")
 
     keys = [me.avatar_key] if me.avatar_key else []
@@ -158,7 +143,7 @@ def withdraw(
         select(Photo.storage_key, Photo.thumb_key, Photo.video_key).where(Photo.owner_id == me.id)
     ):
         keys += [k for k in p if k]
-    # 메신저 사진: 내가 보낸 것도 받은 것도(대화가 통째로 사라지므로)
+    # 없앤 메신저에 남은 사진: 내가 보낸 것도 받은 것도(대화가 통째로 사라지므로)
     for p in db.execute(
         select(ChatMessage.photo_key, ChatMessage.thumb_key).where(
             or_(ChatMessage.sender_id == me.id, ChatMessage.recipient_id == me.id)
@@ -176,21 +161,6 @@ def withdraw(
     return Response(status_code=204)
 
 
-class StreakOut(BaseModel):
-    current: int
-    best: int
-    today_done: bool
-    freeze_used_this_week: bool
-    week: list[str]
-
-
-@router.get("/streak", response_model=StreakOut)
-def get_streak(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    today = kst_today()
-    s = compute_streak(published_days(db, me.id, today), today)
-    return StreakOut(**s.__dict__)
-
-
 @router.patch("", response_model=MeOut)
 def update_me(
     body: MeIn,
@@ -199,8 +169,6 @@ def update_me(
     db: Session = Depends(get_db),
 ):
     for k, v in body.model_dump(exclude_unset=True).items():
-        if k == "recap_seen_month" and me.recap_seen_month:
-            v = max(v, me.recap_seen_month)  # YYYY-MM은 문자열 비교 = 날짜 비교
         setattr(me, k, v)
     db.add(me)
     db.commit()
@@ -251,9 +219,13 @@ def remove_avatar(
 
 
 @router.get("/follow-requests", response_model=RequestList)
-def follow_requests(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def follow_requests(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
     rows = db.execute(
-        select(Friendship.id, User.handle, User.display_name, Friendship.created_at)
+        select(
+            Friendship.id, User.handle, User.display_name, User.avatar_key, Friendship.created_at
+        )
         .join(User, User.id == Friendship.follower_id)
         .where(
             Friendship.followee_id == me.id,
@@ -264,7 +236,10 @@ def follow_requests(me: User = Depends(get_current_user), db: Session = Depends(
         .limit(LIST_LIMIT)
     )
     return RequestList(
-        requests=[RequestOut(id=i, handle=h, display_name=d, created_at=c) for i, h, d, c in rows]
+        requests=[
+            RequestOut(id=i, handle=h, display_name=d, avatar_url=_avatar(request, a), created_at=c)
+            for i, h, d, a, c in rows
+        ]
     )
 
 
@@ -286,7 +261,10 @@ def _my_request(db: Session, me: User, request_id: uuid.UUID) -> Friendship:
 
 @router.post("/follow-requests/{request_id}/accept", response_model=UserRef)
 def accept(
-    request_id: uuid.UUID, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+    request_id: uuid.UUID,
+    request: Request,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     f = _my_request(db, me, request_id)
     f.status = "accepted"
@@ -294,7 +272,7 @@ def accept(
     notify(db, f.follower_id, me.id, "follow_accepted")
     follower = db.get(User, f.follower_id)
     db.commit()
-    return UserRef(handle=follower.handle, display_name=follower.display_name)
+    return _ref(request, follower.handle, follower.display_name, follower.avatar_key)
 
 
 @router.post("/follow-requests/{request_id}/reject", status_code=204)
@@ -306,25 +284,84 @@ def reject(
     return Response(status_code=204)
 
 
-def _users(db: Session, join_col, where_col, me: User) -> UserList:
+class Latest(BaseModel):
+    date: date
+    at: datetime
+    thumb_url: str
+
+
+class FollowingRef(UserRef):
+    latest: Latest | None  # 내가 볼 수 있는 것 중 가장 최근에 올린 기록
+
+
+class FollowingList(BaseModel):
+    users: list[FollowingRef]
+
+
+@router.get("/following", response_model=FollowingList)
+def following(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    """팔로우하는 친구. 최근에 기록을 올린 사람부터, 기록이 없으면 아이디 순으로 뒤에."""
+    at = func.coalesce(Photo.published_at, Photo.created_at).label("at")
+    latest = (
+        select(Photo.owner_id, Photo.taken_date, Photo.thumb_key, at)
+        .distinct(Photo.owner_id)
+        .where(
+            Photo.owner_id.in_(
+                select(Friendship.followee_id).where(
+                    Friendship.follower_id == me.id, Friendship.status == "accepted"
+                )
+            ),
+            Photo.status == "published",
+            visible_photos(me.id),
+        )
+        .order_by(Photo.owner_id, at.desc(), Photo.id.desc())
+        .subquery()
+    )
+    c = latest.c
     rows = db.execute(
-        select(User.handle, User.display_name)
-        .join(Friendship, join_col == User.id)
-        .where(where_col == me.id, Friendship.status == "accepted", User.deleted_at.is_(None))
-        .order_by(User.handle)
+        select(User.handle, User.display_name, User.avatar_key, c.taken_date, c.at, c.thumb_key)
+        .join(Friendship, Friendship.followee_id == User.id)
+        .outerjoin(latest, c.owner_id == User.id)
+        .where(
+            Friendship.follower_id == me.id,
+            Friendship.status == "accepted",
+            User.deleted_at.is_(None),
+        )
+        .order_by(c.at.desc().nulls_last(), User.handle)
         .limit(LIST_LIMIT)
     )
-    return UserList(users=[UserRef(handle=h, display_name=d) for h, d in rows])
-
-
-@router.get("/following", response_model=UserList)
-def following(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _users(db, Friendship.followee_id, Friendship.follower_id, me)
+    presign = request.app.state.storage.presign
+    return FollowingList(
+        users=[
+            FollowingRef(
+                handle=h,
+                display_name=n,
+                avatar_url=_avatar(request, a),
+                latest=Latest(date=d, at=t, thumb_url=presign(k)) if k else None,
+            )
+            for h, n, a, d, t, k in rows
+        ]
+    )
 
 
 @router.get("/followers", response_model=UserList)
-def followers(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _users(db, Friendship.follower_id, Friendship.followee_id, me)
+def followers(
+    request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    rows = db.execute(
+        select(User.handle, User.display_name, User.avatar_key)
+        .join(Friendship, Friendship.follower_id == User.id)
+        .where(
+            Friendship.followee_id == me.id,
+            Friendship.status == "accepted",
+            User.deleted_at.is_(None),
+        )
+        .order_by(User.handle)
+        .limit(LIST_LIMIT)
+    )
+    return UserList(users=[_ref(request, *r) for r in rows])
 
 
 @router.delete("/followers/{handle}", status_code=204)
@@ -343,15 +380,15 @@ def remove_follower(
 
 
 @router.get("/blocks", response_model=UserList)
-def blocks(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def blocks(request: Request, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.execute(
-        select(User.handle, User.display_name)
+        select(User.handle, User.display_name, User.avatar_key)
         .join(Block, Block.blocked_id == User.id)
         .where(Block.blocker_id == me.id, User.deleted_at.is_(None))
         .order_by(User.handle)
         .limit(LIST_LIMIT)
     )
-    return UserList(users=[UserRef(handle=h, display_name=d) for h, d in rows])
+    return UserList(users=[_ref(request, *r) for r in rows])
 
 
 # ---------- 알림 ----------
@@ -390,6 +427,7 @@ def _visible_notifications(me: User):
 
 @router.get("/notifications", response_model=NotificationPage)
 def notifications(
+    request: Request,
     cursor: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=20, ge=1, le=50),
     me: User = Depends(get_current_user),
@@ -422,7 +460,7 @@ def notifications(
             NotificationOut(
                 id=n.id,
                 type=n.type,
-                actor=UserRef(handle=u.handle, display_name=u.display_name),
+                actor=_ref(request, u.handle, u.display_name, u.avatar_key),
                 photo_id=n.photo_id,
                 comment_id=n.comment_id,
                 read=n.read_at is not None,

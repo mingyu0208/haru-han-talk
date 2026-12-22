@@ -1,5 +1,7 @@
 # 02. ERD
 
+> **2026-12-22 기능 축소**: `social_accounts`, `push_subscriptions`, `reminder_log`, `room_unlocks`, `story_views`, `chat_messages`, `admin_audit` 표와 `users.reminders_enabled`·`recap_seen_month`, `photos.ai_*` 칸은 DB에 남아 있지만 앱이 쓰지 않는다. 예외로 `chat_messages`는 탈퇴 때 남은 사진 파일을 지우려고만 읽는다. 표를 지우는 마이그레이션은 백업 뒤 따로 한다.
+
 요구 테이블(users, friendships, photos, categories, photo_categories, likes, comments)에 보안·기능상 필요한 `blocks`, `refresh_tokens`, `notifications`를 추가했다.
 - `friendships`는 승인제 단방향 팔로우이므로 의미상 "follows"다. 이름은 요구사항대로 `friendships`를 유지한다.
 

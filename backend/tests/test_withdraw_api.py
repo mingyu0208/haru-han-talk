@@ -57,22 +57,27 @@ def test_withdraw_removes_files_rows_and_tokens(auth_client, db, fake_storage):
     assert r.status_code == 201
 
 
-def test_social_only_account_confirms_with_handle(auth_client, db):
-    h = user(auth_client, "social_01")
-    db.execute(text("UPDATE app.users SET password_hash = NULL WHERE handle = 'social_01'"))
-    db.commit()
-    assert withdraw(auth_client, h, handle="someone_else").status_code == 401
-    assert withdraw(auth_client, h, password=PW).status_code == 401
-    assert withdraw(auth_client, h, handle="social_01").status_code == 204
-
-
 def test_withdraw_requires_login(auth_client):
     assert auth_client.request("DELETE", ME, json={"password": PW}).status_code == 401
 
 
-def test_me_tells_whether_password_exists(auth_client, db):
+def test_withdraw_needs_password_field(auth_client):
     h = user(auth_client, "alice_01")
-    assert auth_client.get(ME, headers=h).json()["has_password"] is True
-    db.execute(text("UPDATE app.users SET password_hash = NULL WHERE handle = 'alice_01'"))
+    assert withdraw(auth_client, h).status_code == 422
+    assert auth_client.get(ME, headers=h).status_code == 200
+
+
+def test_withdraw_also_deletes_leftover_chat_photos(auth_client, db, fake_storage):
+    """메신저는 없앴지만 남아 있는 대화의 사진 파일도 탈퇴하면 지운다."""
+    a = user(auth_client, "alice_01")
+    user(auth_client, "bob_01")
+    q = """INSERT INTO app.chat_messages
+           (id, sender_id, recipient_id, photo_key, thumb_key, created_at)
+           SELECT gen_random_uuid(), b.id, a.id, 'chat_full', 'chat_thumb', now()
+           FROM app.users a, app.users b WHERE a.handle = 'alice_01' AND b.handle = 'bob_01'"""
+    db.execute(text(q))
     db.commit()
-    assert auth_client.get(ME, headers=h).json()["has_password"] is False
+    fake_storage.objects.update(chat_full=b"x", chat_thumb=b"x")
+    assert withdraw(auth_client, a, password=PW).status_code == 204
+    assert not {"chat_full", "chat_thumb"} & set(fake_storage.objects)
+    assert db.execute(text("SELECT count(*) FROM app.chat_messages")).scalar_one() == 0

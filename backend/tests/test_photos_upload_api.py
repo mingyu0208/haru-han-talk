@@ -50,7 +50,6 @@ def test_upload_creates_draft_and_strips_gps(auth_client, db, fake_storage):
     assert r.status_code == 201
     p = r.json()["photos"][0]
     assert p["status"] == "draft"
-    assert p["ai_status"] == "disabled"  # 테스트 설정은 AI 꺼짐
     assert p["taken_date"] == "2026-11-30" and p["date_source"] == "exif"
     assert p["thumb_url"]
 
@@ -161,7 +160,7 @@ def test_owner_gets_photo_with_signed_urls(auth_client):
     body = r.json()
     assert body["status"] == "draft"
     assert body["image_url"].startswith("signed://") and body["thumb_url"].startswith("signed://")
-    assert body["ai"]["status"] == "disabled"
+    assert "ai" not in body
 
 
 def test_others_draft_photo_is_404(auth_client):

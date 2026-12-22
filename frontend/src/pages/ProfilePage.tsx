@@ -2,18 +2,19 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { ListPhoto, Page, Profile, Room } from "../api/types";
-import { useAuth, useMe } from "../auth";
+import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
-import { Avatar, ErrorBox, Loading } from "../components/ui";
+import { Avatar, BellButton, ErrorBox, Loading, MoreButton } from "../components/ui";
 import { shortDay } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 import { RoomView } from "../room/RoomView";
 import { CalendarView } from "./CalendarPage";
 
 const enc = encodeURIComponent;
+type Tab = "grid" | "cal";
 
 /**
- * 프로필("/me", "/u/:handle"): 위에 사진·이름·소개·숫자, 아래에 기록 격자와 달력.
+ * 프로필("/me", "/u/:handle"): 위에 사진·이름·소개·숫자, 아래에 방으로 들어가는 문과 기록(친구는 달력도).
  * 비공개 계정이면 친구가 아닌 사람에게는 머리 부분만 보인다(기록은 서버가 막는다).
  */
 export function ProfilePage() {
@@ -22,18 +23,19 @@ export function ProfilePage() {
   const handle = params.handle ?? me.handle;
   const mine = handle === me.handle;
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get("tab") === "cal" ? "cal" : "grid";
+  // 친구 프로필은 달력이 먼저. 내 달력은 첫 화면에 있으니 내 프로필에는 기록만 보인다
+  const tab: Tab = mine || sp.get("tab") === "grid" ? "grid" : "cal";
   const profile = useLoad(() => api.get<Profile>(`/users/${enc(handle)}`), [handle]);
   const p = profile.data;
 
-  const setTab = (t: "grid" | "cal") =>
-    setSp((prev) => { const n = new URLSearchParams(prev); if (t === "cal") n.set("tab", "cal"); else n.delete("tab"); return n; }, { replace: true });
+  const setTab = (t: Tab) =>
+    setSp((prev) => { const n = new URLSearchParams(prev); if (t !== "cal") n.set("tab", t); else n.delete("tab"); return n; }, { replace: true });
 
   return (
     <div className="screen">
       <ProfileBar handle={handle} mine={mine} profile={p} reload={profile.reload} />
       {profile.error ? (
-        <ErrorBox text={errorText(profile.error)} />
+        <ErrorBox text={errorText(profile.error)} onRetry={profile.reload} />
       ) : !p ? (
         <Loading />
       ) : (
@@ -41,12 +43,15 @@ export function ProfilePage() {
           <ProfileHead p={p} mine={mine} reload={profile.reload} />
           {p.can_view_posts ? (
             <>
-              <RoomSection handle={handle} mine={mine} name={p.display_name} />
-              <div className="segment" role="tablist" style={{ margin: "4px 0 18px" }}>
-                <button role="tab" aria-selected={tab === "grid"} className={tab === "grid" ? "on" : ""} onClick={() => setTab("grid")}>기록</button>
-                <button role="tab" aria-selected={tab === "cal"} className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>달력</button>
-              </div>
-              {tab === "grid" ? <PhotoGrid handle={handle} mine={mine} /> : <CalendarView handle={handle} mine={mine} ownerName={p.display_name} />}
+              <RoomDoor handle={handle} mine={mine} name={p.display_name} />
+              {!mine && (
+                <div className="segment" role="tablist" style={{ margin: "4px 0 18px" }}>
+                  <button role="tab" aria-selected={tab === "cal"} className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>달력</button>
+                  <button role="tab" aria-selected={tab === "grid"} className={tab === "grid" ? "on" : ""} onClick={() => setTab("grid")}>기록</button>
+                </div>
+              )}
+              {tab === "grid" && <PhotoGrid handle={handle} mine={mine} />}
+              {tab === "cal" && <CalendarView handle={handle} mine={mine} ownerName={p.display_name} />}
             </>
           ) : (
             <div className="locked" data-testid="private-locked">
@@ -61,15 +66,16 @@ export function ProfilePage() {
   );
 }
 
-/** 프로필 맨 위의 방(보기 전용). 내 것이면 꾸미기로 가는 길 */
-function RoomSection({ handle, mine, name }: { handle: string; mine: boolean; name: string }) {
+/** 방으로 들어가는 문. 지금 방을 작게 보여 준다(방을 못 불러와도 문은 보인다) */
+function RoomDoor({ handle, mine, name }: { handle: string; mine: boolean; name: string }) {
   const room = useLoad(() => api.get<Room>(`/users/${enc(handle)}/room`), [handle]);
-  if (!room.data) return null;
+  const look = room.data?.character;
   return (
-    <section className="room-section">
-      <RoomView layout={room.data.layout} photos={room.data.photos} title={`${name}님의 방`} />
-      {mine && <Link className="btn ghost wide room-edit-link" to="/me/room"><Icon name="pencil" size={18} />방 꾸미기</Link>}
-    </section>
+    <Link className="room-door" to={mine ? "/me/room" : `/u/${enc(handle)}/room`}>
+      <span className="room-door-pic" aria-hidden>{room.data && <RoomView still layout={room.data.layout} photos={room.data.photos} walker={look ? { look, name: "", says: [] } : undefined} />}</span>
+      <span className="grow"><b>{mine ? "내 방" : `${name}님의 방`}</b><small>{mine ? (look ? "들어가서 꾸미기" : "내 캐릭터를 만들어 보세요") : "놀러 가기"}</small></span>
+      <Icon name="chevron-right" size={20} />
+    </Link>
   );
 }
 
@@ -95,7 +101,9 @@ function ProfileBar({ handle, mine, profile, reload }: { handle: string; mine: b
       <div className="bar">
         {!mine && <button className="icon-btn" aria-label="뒤로" onClick={() => nav(-1)}><Icon name="chevron-left" size={26} /></button>}
         <p className="lead grow handle-title">@{handle}{profile?.is_private && <Icon name="lock" size={14} />}</p>
-        {!mine && profile && <button className="icon-btn" aria-label="더보기" aria-expanded={menu} onClick={() => setMenu(!menu)}>⋯</button>}
+        {mine && <BellButton />}
+        {mine && <Link className="icon-btn" to="/settings" aria-label="설정"><Icon name="settings" size={24} /></Link>}
+        {!mine && profile && <button className="icon-btn" aria-label="더보기" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="more" size={26} /></button>}
       </div>
       {menu && profile && (
         <div className="sheet">
@@ -120,7 +128,6 @@ function ProfileBar({ handle, mine, profile, reload }: { handle: string; mine: b
 const RELATION: Record<string, string> = { accepted: "팔로잉", pending: "요청 보냄" };
 
 function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: () => void }) {
-  const me = useMe();
   const [msg, setMsg] = useState("");
   const rel = p.relation.i_follow;
   async function follow() {
@@ -159,45 +166,15 @@ function ProfileHead({ p, mine, reload }: { p: Profile; mine: boolean; reload: (
       {p.bio && <p className="bio" data-testid="profile-bio">{p.bio}</p>}
       <div className="row profile-actions">
         {mine ? (
-          <>
-            <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
-            <Link className="pill soft" to="/friends">친구 찾기</Link>
-            <RequestsPill />
-            {me.is_admin && <Link className="pill soft" to="/admin">관리</Link>}
-            <LogoutButton />
-          </>
-        ) : rel === "accepted" && p.relation.follows_me === "accepted" ? (
-          <>
-            <span className="pill soft grow">{RELATION[rel]}</span>
-            <Link className="pill" to={`/chats/${enc(p.handle)}`}>메시지</Link>
-          </>
+          <Link className="pill soft grow" to="/me/edit">프로필 편집</Link>
         ) : rel === "none" ? (
           <button className="pill grow" onClick={follow}>팔로우 요청</button>
         ) : (
-          <span className="pill soft grow">{RELATION[rel]}</span>
+          <span className="state grow">{RELATION[rel]}</span>
         )}
       </div>
       {msg && <p className="notice" role="status">{msg}</p>}
     </section>
-  );
-}
-
-/** 받은 팔로우 요청이 있으면 "팔로우 요청 N"(친구 화면으로) */
-function RequestsPill() {
-  const r = useLoad(() => api.get<{ requests: unknown[] }>("/me/follow-requests"), []);
-  const n = r.data?.requests.length ?? 0;
-  if (!n) return null;
-  return <Link className="pill" to="/friends">팔로우 요청 {n}</Link>;
-}
-
-function LogoutButton() {
-  const { logout } = useAuth();
-  const [ask, setAsk] = useState(false);
-  // 실수로 누르는 것을 막으려고 한 번 더 묻는다(브라우저 확인창 대신 버튼 문구로)
-  return ask ? (
-    <button className="pill warn grow" onClick={() => logout()}>정말 로그아웃</button>
-  ) : (
-    <button className="pill soft grow" onClick={() => setAsk(true)}>로그아웃</button>
   );
 }
 
@@ -231,11 +208,11 @@ function PhotoGrid({ handle, mine }: { handle: string; mine: boolean }) {
         ))}
       </div>
       {next && (
-        <button className="link" onClick={async () => {
+        <MoreButton onMore={async () => {
           const r = await api.get<Page<"photos", ListPhoto>>(`/users/${enc(handle)}/photos?limit=30&cursor=${enc(next)}`);
           setExtra((x) => [...x, ...r.photos]);
           setCursor(r.next_cursor);
-        }}>더 보기</button>
+        }} />
       )}
     </>
   );

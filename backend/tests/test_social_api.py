@@ -3,6 +3,7 @@
 import pytest
 from sqlalchemy import text
 
+from tests.test_authz_matrix import accept_all, publish
 from tests.test_photos_upload_api import user
 
 pytestmark = pytest.mark.db
@@ -232,3 +233,34 @@ def test_deleted_users_not_in_block_list(auth_client, db):
     db.execute(text("UPDATE app.users SET deleted_at = now() WHERE handle = 'user_bbbb'"))
     db.commit()
     assert handles(auth_client, a, "/me/blocks") == []
+
+
+# ---------- 친구 목록의 최근 기록 ----------
+
+
+def test_following_shows_latest_visible_record_newest_friend_first(auth_client, db):
+    me = user(auth_client, "user_aaaa")
+    friends = {h: user(auth_client, h) for h in ("user_bbbb", "user_cccc", "user_dddd")}
+    for h, token in friends.items():
+        follow(auth_client, me, h)
+        accept_all(auth_client, token)
+    old = publish(auth_client, friends["user_cccc"], "followers")
+    new = publish(auth_client, friends["user_dddd"], "public")
+    secret = publish(auth_client, friends["user_cccc"], "private")  # 더 최근이지만 나만 보기
+    for pid, t in ((old, "2026-12-01"), (new, "2026-12-02"), (secret, "2026-12-03")):
+        db.execute(
+            text("UPDATE app.photos SET published_at = :t WHERE id = :i"), {"t": t, "i": pid}
+        )
+    db.commit()
+    key = db.execute(
+        text("SELECT thumb_key FROM app.photos WHERE id = :i"), {"i": old}
+    ).scalar_one()
+
+    users = auth_client.get("/api/v1/me/following", headers=me).json()["users"]
+    assert [u["handle"] for u in users] == ["user_dddd", "user_cccc", "user_bbbb"]
+    assert key in users[1]["latest"]["thumb_url"]  # 나만 보기 사진은 새지 않는다
+    assert users[2]["latest"] is None
+    # 지우면 바로 빠진다
+    auth_client.delete(f"/api/v1/photos/{old}", headers=friends["user_cccc"])
+    users = auth_client.get("/api/v1/me/following", headers=me).json()["users"]
+    assert {u["handle"]: u["latest"] is None for u in users}["user_cccc"]

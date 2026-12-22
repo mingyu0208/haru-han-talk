@@ -26,10 +26,14 @@ type Options = {
   fetch?: typeof fetch;
   base?: string;
   onAuthLost?: () => void;
+  /** 재발급을 다른 탭과 겹치지 않게 하는 잠금. 기본은 잠금 없음(테스트·지원하지 않는 브라우저) */
+  lock?: <T>(run: () => Promise<T>) => Promise<T>;
 };
 
-// csrf: 쿠키로 인증되는 요청(refresh, 소셜 가입)에 붙이는 헤더. 서버는 없으면 403
-type Body = { json?: unknown; form?: FormData; csrf?: boolean };
+// 액세스 토큰을 붙여 보내는 /auth/ 요청: 토큰이 만료됐으면 재발급하고 다시 보낸다
+const AUTHED = ["/auth/logout", "/auth/password"];
+
+type Body = { json?: unknown; form?: FormData };
 
 const GENERIC = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
@@ -56,13 +60,13 @@ async function parse(res: Response): Promise<unknown> {
 export function createClient(opts: Options = {}) {
   const doFetch = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const base = opts.base ?? "/api/v1";
+  const lock = opts.lock ?? (<T>(run: () => Promise<T>) => run());
   let token: string | null = null;
   let refreshing: Promise<boolean> | null = null;
 
   function send(method: string, path: string, body: Body = {}): Promise<Response> {
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
-    if (body.csrf) headers["X-Requested-With"] = "XMLHttpRequest";
     let payload: BodyInit | undefined;
     if (body.form) payload = body.form; // Content-Type은 브라우저가 boundary와 함께 넣는다
     else if (body.json !== undefined) {
@@ -72,26 +76,31 @@ export function createClient(opts: Options = {}) {
     return doFetch(base + path, { method, headers, body: payload, credentials: "same-origin" });
   }
 
-  /** 리프레시 쿠키로 새 액세스 토큰을 받는다. 동시에 여러 번 불려도 실제 요청은 하나. */
+  /**
+   * 리프레시 쿠키로 새 액세스 토큰을 받는다. 동시에 여러 번 불려도 실제 요청은 하나.
+   * - true: 받았다
+   * - false: 서버가 401로 거절했다(다시 로그인해야 함)
+   * - 예외: 연결 끊김·5xx·429처럼 잠깐 안 되는 것. 로그인이 풀린 게 아니므로 토큰을 버리지 않는다
+   */
   function refresh(): Promise<boolean> {
     if (!refreshing) {
       refreshing = (async () => {
         try {
-          const res = await doFetch(`${base}/auth/refresh`, {
-            method: "POST",
-            // CSRF 2차 방어: 서버는 이 헤더가 없으면 403
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-            credentials: "same-origin",
+          return await lock(async () => {
+            const res = await doFetch(`${base}/auth/refresh`, {
+              method: "POST",
+              // CSRF 2차 방어: 서버는 이 헤더가 없으면 403
+              headers: { "X-Requested-With": "XMLHttpRequest" },
+              credentials: "same-origin",
+            });
+            if (res.status === 401) {
+              token = null;
+              return false;
+            }
+            if (!res.ok) throw await toError(res);
+            token = ((await res.json()) as { access_token: string }).access_token;
+            return true;
           });
-          if (!res.ok) {
-            token = null;
-            return false;
-          }
-          token = ((await res.json()) as { access_token: string }).access_token;
-          return true;
-        } catch {
-          token = null;
-          return false;
         } finally {
           refreshing = null;
         }
@@ -103,8 +112,8 @@ export function createClient(opts: Options = {}) {
   async function request<T>(method: string, path: string, body: Body = {}): Promise<T> {
     const sentWith = token;
     let res = await send(method, path, body);
-    // 로그인·가입 실패의 401은 재발급 대상이 아니다. 로그아웃은 토큰이 만료됐어도 서버 쪽 폐기가 되도록 포함.
-    if (res.status === 401 && (!path.startsWith("/auth/") || path === "/auth/logout")) {
+    // 로그인·가입 실패의 401은 재발급 대상이 아니다. 로그아웃·비밀번호 바꾸기는 토큰이 만료됐어도 되도록 포함.
+    if (res.status === 401 && (!path.startsWith("/auth/") || AUTHED.includes(path))) {
       // 다른 요청이 이미 새 토큰을 받아 왔으면 재발급 없이 그 토큰으로 다시 보낸다
       const ok = token && token !== sentWith ? true : await refresh();
       if (!ok) {
@@ -136,12 +145,9 @@ export function createClient(opts: Options = {}) {
       const r = await request<{ access_token: string }>("POST", "/auth/login", { json: { handle, password } });
       token = r.access_token;
     },
-    /** 소셜 로그인 후 아이디를 정해 가입을 마친다. 제공자 정보는 서버가 가진 httpOnly 표(쿠키)로 확인한다. */
-    async socialSignup(handle: string, displayName: string): Promise<void> {
-      const r = await request<{ access_token: string }>("POST", "/auth/oauth/signup", {
-        json: { handle, display_name: displayName },
-        csrf: true,
-      });
+    /** 서버가 다른 기기의 로그인을 모두 끊고 이 기기에만 새 토큰을 준다. */
+    async changePassword(current: string, next: string): Promise<void> {
+      const r = await request<{ access_token: string }>("POST", "/auth/password", { json: { current, new: next } });
       token = r.access_token;
     },
     async logout(): Promise<void> {
@@ -161,4 +167,6 @@ export type Client = ReturnType<typeof createClient>;
 /** 앱 전체가 쓰는 하나의 클라이언트. 토큰은 이 인스턴스의 클로저 안에만 있다. */
 export const api = createClient({
   onAuthLost: () => window.dispatchEvent(new Event("haru:auth-lost")),
+  // 탭이 여러 개여도 쿠키 교체는 한 번에 하나씩(다음 탭은 새 쿠키로 보낸다)
+  lock: async (run) => (navigator.locks ? await navigator.locks.request("haru-refresh", run) : await run()),
 });

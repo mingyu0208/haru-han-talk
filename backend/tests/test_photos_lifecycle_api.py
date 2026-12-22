@@ -4,13 +4,11 @@ docs/04-plan.md 6단계 완료 기준:
   KST 경계(23:59/00:00) 날짜 / 숨김→해제 시 원래 공개범위 복원 / draft는 달력에 안 나옴
 """
 
-import uuid
 from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import text
 
-from app.ai.runner import analyze_photo
 from app.core.time import kst_today
 from tests.test_categories_api import cats
 from tests.test_image_processing import jpeg_with_exif
@@ -112,22 +110,6 @@ def test_confirm_others_photo_404(auth_client):
     pid = new_photo(auth_client, owner)
     cid = cats(auth_client, attacker)["햄버거"]["id"]
     assert confirm(auth_client, attacker, pid, category_ids=[cid]).status_code == 404
-
-
-def test_ai_result_does_not_overwrite_confirmed_photo(auth_client, db):
-    """SECURITY 5-5: 늦게 도착한 AI 결과가 사용자가 확정한 값을 덮어쓰지 않는다."""
-    h = user(auth_client)
-    pid = published(auth_client, h)
-    db.execute(text("UPDATE app.photos SET ai_status = 'pending'"))
-    db.commit()
-
-    class LateAi:
-        def analyze(self, image, categories):
-            return '{"label": "피자", "confidence": 0.99, "category_ids": []}'
-
-    analyze_photo(auth_client.app.state.session_factory, LateAi(), uuid.UUID(pid), b"x")
-    got = auth_client.get(f"{P}/{pid}", headers=h).json()
-    assert got["label"] == "치즈버거" and got["ai"]["label"] is None
 
 
 # ---------- 수정 ----------

@@ -42,9 +42,14 @@ export async function newUser(browser: Browser, prefix: string, name: string) {
   return { ctx, page, handle, name, problems };
 }
 
-/** 그날 첫 기록이면 축하 화면(/streak)이 뜬다 → 확인 후 그날 상세로 이동 */
-export async function passStreak(page: Page, handle: string, date = kstToday()) {
-  await expect(page.getByTestId("streak-count")).toBeVisible();
-  await page.getByTestId("streak-ok").click();
-  await page.goto(`/u/${handle}/day/${date}`);
+/** 달력의 + 로 사진 한 장을 올리고 그날 상세까지 간다 */
+export async function post(page: Page, label: string, visibility: "전체 공개" | "친구 공개" | "나만 보기" = "나만 보기") {
+  await page.goto("/");
+  await page.getByRole("link", { name: "사진 올리기" }).click();
+  await page.getByTestId("file-input").setInputFiles(PHOTO);
+  await page.getByRole("button", { name: "올리기" }).click();
+  await page.getByLabel("이름").fill(label);
+  await page.getByRole("radio", { name: visibility }).click();
+  await page.getByRole("button", { name: "기록하기" }).click();
+  await expect(page).toHaveURL(/\/day\//);
 }

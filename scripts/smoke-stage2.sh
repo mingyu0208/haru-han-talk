@@ -40,6 +40,7 @@ echo "2) 재발급"
 check "X-Requested-With 없으면 403" "[ \"\$(post /refresh '' -H 'Cookie: refresh_token=$RT1')\" = 403 ]"
 check "재발급 200 + 새 토큰" "[ \"\$(post /refresh '' -H 'Cookie: refresh_token=$RT1' -H 'X-Requested-With: x')\" = 200 ]"
 RT2=$(cookie)
+sleep 11  # 교체 직후 10초 안의 재시도는 끊긴 응답으로 보고 허용한다(SECURITY.md 2-9). 그 뒤의 재사용을 본다
 check "이미 쓴 토큰 재사용 → 401 REFRESH_TOKEN_REUSED" \
   "[ \"\$(post /refresh '' -H 'Cookie: refresh_token=$RT1' -H 'X-Requested-With: x')\" = 401 ] && grep -q REFRESH_TOKEN_REUSED $TMP/b"
 check "재사용 탐지 후 최신 토큰도 무효(가족 전체 폐기)" \
