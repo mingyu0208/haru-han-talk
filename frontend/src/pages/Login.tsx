@@ -42,7 +42,7 @@ export function Login() {
   return (
     <main className="auth">
       <div className="auth-liquid" aria-hidden><Wave /></div>
-      <h1 className="logo">하루한<br /><i>톡!</i></h1>
+      <h1 className="logo">하루한<i>톡!</i></h1>
       <p className="auth-lead">오늘 먹은 것, 간 곳, 본 것. 한 장으로 남겨요.</p>
       <form onSubmit={submit}>
         <label className="field">

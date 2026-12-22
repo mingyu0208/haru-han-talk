@@ -48,9 +48,10 @@ export function RoomView({ layout, photos, title, selected = null, names = {}, o
       <svg className="room-bg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden>
         <PatternFill id={layout.wallpaper} x={0} y={0} w={W} h={wall} />
         <PatternFill id={layout.floor} x={0} y={wall} w={W} h={H - wall} />
-        <rect x={0} y={wall - 5} width={W} height={5} fill="#ffffff" />
-        <rect x={0} y={wall - 1} width={W} height={1} fill="#a9bfc4" />
-        <rect x={0} y={wall} width={W} height={3} fill="rgba(6,48,58,.12)" />
+        <rect x={0} y={wall - 5} width={W} height={5} fill="#ecdcc3" />
+        <rect x={0} y={wall - 5} width={W} height={1} fill="#f8eedd" />
+        <rect x={0} y={wall - 1} width={W} height={1} fill="#c9ab84" />
+        <rect x={0} y={wall} width={W} height={3} fill="rgba(60,40,30,.08)" />
       </svg>
       {items.map(([p, i]) => {
         const { w, h } = sizeOf(p.id);

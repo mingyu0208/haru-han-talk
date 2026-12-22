@@ -14,20 +14,20 @@ export const SKINS: Record<string, Tone> = {
 export const HAIR_COLORS: Record<string, Tone> = {
   black: { name: "검정", tones: ["#4b5563", "#2d3640", "#1c242c"] },
   brown: { name: "갈색", tones: ["#8d6852", "#6a4938", "#4d3327"] },
-  blonde: { name: "금색", tones: ["#ffe9a6", "#f3c95b", "#d9a43a"] },
-  red: { name: "빨강", tones: ["#f0936f", "#d8603c", "#ad4527"] },
-  pink: { name: "분홍", tones: ["#ffc0cf", "#f58ba5", "#d9688a"] },
-  mint: { name: "민트", tones: ["#b5f0df", "#6fdcc0", "#3fb596"] },
+  blonde: { name: "금색", tones: ["#fbe8b8", "#ecca82", "#cda257"] },
+  red: { name: "빨강", tones: ["#e09a7c", "#c46f51", "#9c523a"] },
+  pink: { name: "분홍", tones: ["#f8cdd6", "#e9a0b0", "#c97b8f"] },
+  mint: { name: "민트", tones: ["#c6ebe1", "#93d3c4", "#68b3a2"] },
   blue: { name: "파랑", tones: ["#a7cdf5", "#6a9fe0", "#477bbd"] },
   silver: { name: "은색", tones: ["#ffffff", "#dbe3ea", "#b2bfca"] },
 };
 export const CLOTH_COLORS: Record<string, Tone> = {
-  mint: { name: "민트", tones: ["#b5f0df", "#6fdcc0", "#3fb596"] },
-  sky: { name: "하늘", tones: ["#c5e8fb", "#86c9f0", "#569fd0"] },
-  lemon: { name: "레몬", tones: ["#fff0b3", "#ffdf6b", "#e8bb3c"] },
-  pink: { name: "분홍", tones: ["#ffd3dc", "#ff9aa8", "#ec6f86"] },
+  mint: { name: "민트", tones: ["#c6ebe1", "#93d3c4", "#68b3a2"] },
+  sky: { name: "하늘", tones: ["#d3e8f5", "#a3cbe6", "#749fc6"] },
+  lemon: { name: "레몬", tones: ["#fdf0c8", "#f5dc93", "#dbb761"] },
+  pink: { name: "분홍", tones: ["#fbdde0", "#f0b0b8", "#d6848f"] },
   purple: { name: "보라", tones: ["#e0d4fa", "#b7a1ec", "#9279d6"] },
-  orange: { name: "주황", tones: ["#ffd9b8", "#ffb27a", "#ee8445"] },
+  orange: { name: "주황", tones: ["#fbdcc4", "#f0b48e", "#d68d63"] },
   navy: { name: "남색", tones: ["#6d84b8", "#4a6296", "#354976"] },
   white: { name: "흰색", tones: ["#ffffff", "#e8eef0", "#c5d3d6"] },
   black: { name: "검정", tones: ["#6b7780", "#46525b", "#303a42"] },
@@ -59,9 +59,15 @@ export function randomLook(parts: PartDef[], rnd: () => number = Math.random): L
   };
 }
 
+/** 윤곽선(4번 칸): 그늘을 더 어둡게 한 같은 계열 색 */
+const edge = (hex: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.72).toString(16).padStart(2, "0")).join("");
+
 /** 뒤에서 앞으로 그릴 조각과 그 조각에 칠할 색. step 0=서기 1·2=걷기 */
-export function layersOf(look: Look, step: 0 | 1 | 2, blink: boolean): [string, [string, string, string]][] {
-  const c = (k: ColorKey) => (COLORS[k][look[k]] ?? Object.values(COLORS[k])[0]).tones;
+export function layersOf(look: Look, step: 0 | 1 | 2, blink: boolean): [string, string[]][] {
+  const c = (k: ColorKey) => {
+    const t = (COLORS[k][look[k]] ?? Object.values(COLORS[k])[0]).tones;
+    return [...t, edge(t[2])];
+  };
   const skin = c("skin"), hair = c("hair_color");
   // 웃는 눈·선 눈은 이미 감은 모양이라 깜빡이지 않는다
   const face = blink && (look.face === "face_smile" || look.face === "face_big") ? "face_blink" : look.face;
