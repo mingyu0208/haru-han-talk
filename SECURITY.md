@@ -273,6 +273,7 @@
 |---|---|---|---|
 | P-1 | 비공개 계정의 전체 공개 사진이 모르는 사람·피드에 노출 | 권한 판단은 계속 `authz.py` 한 곳: 주인이 비공개면 '전체 공개'도 친구에게만(`owner_is_private`) | `test_private_account_matrix`(관계 7종 × 공개범위 4종), `test_private_account_hidden_from_public_feed_but_not_friends`, `test_profile_shows_header_but_not_posts_for_private` |
 | P-2 | 비공개 계정 사진에 모르는 사람이 좋아요·댓글 | 볼 수 없는 사진이므로 404(존재 숨김) | `test_stranger_cannot_like_or_comment_private_accounts_public_photo` |
+| P-4 | 잠긴 아이템·없는 모양을 요청으로 직접 저장, 색 자리에 임의 값(CSS·주소) 넣기 | 서버가 목록에 있는 id만 받고 열림 여부를 다시 검사(422). 색도 id로만 저장 | `test_invalid_character_rejected`, `test_invalid_layout_rejected` |
 | P-3 | 게시물 수로 비공개 사진 개수 추정 | 보는 사람이 볼 수 있는 것만 셈 | `test_profile_post_count_follows_visibility` |
 | P-4 | 남의 프로필·아이디 변경, 엉뚱한 값 저장 | `PATCH /users/me`는 본인만, 아이디는 바꿀 수 없음, 보낸 필드만 바꿈, `is_private`는 엄격한 bool | `test_cannot_change_handle_or_others_profile`, `test_patch_me_only_changes_sent_fields`, `test_patch_me_rejects_bad_values` |
 | P-5 | 프로필 사진으로 위치정보 노출·악성 파일 업로드 | 사진과 같은 처리(매직바이트·재인코딩·메타데이터 제거), 교체·삭제 시 예전 파일 삭제, 시간당 20회 | `test_avatar_is_reencoded_without_metadata`, `test_avatar_rejects_non_images`, `test_avatar_upload_replace_delete`, `test_avatar_rate_limited`, `test_avatar_requires_login` |

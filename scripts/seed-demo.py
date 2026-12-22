@@ -29,6 +29,33 @@ LABELS = {
 }
 
 
+LOOK_KEYS = (
+    "skin", "hair", "hair_color", "face", "top", "top_color",
+    "bottom", "bottom_color", "shoes", "shoes_color", "hat", "glasses",
+)  # fmt: skip
+ROOMS = {
+    "haru_me": (
+        ("s2", "hair_bob", "brown", "face_big", "top_overall", "sky", "bottom_pants", "navy",
+         "shoes_sneakers", "lemon", "hat_ribbon", None),
+        ("wp_mint", "fl_wood", [("window", 5, 1), ("garland", 0, 0), ("poster", 1, 2), ("bookshelf", 4, 5),
+         ("bed", 0, 5), ("rug", 4, 9), ("desk", 9, 5), ("plant", 8, 5), ("cat", 1, 9), ("vending", 10, 9),
+         ("teddy", 6, 6)]),
+    ),
+    "minji_k": (
+        ("s1", "hair_long", "pink", "face_happy", "top_dress", "purple", "bottom_shorts", "white",
+         "shoes_boots", "pink", "hat_flower", None),
+        ("wp_pink", "fl_carpet", [("window_l", 4, 0), ("shelf", 0, 1), ("clock", 10, 1), ("sofa", 0, 6),
+         ("lamp", 4, 5), ("beanbag", 9, 6), ("rug_lemon", 4, 9), ("table", 8, 10), ("tree", 0, 9), ("teddy", 6, 6)]),
+    ),
+    "seojun_p": (
+        ("s4", "hair_spiky", "black", "face_cool", "top_jacket", "orange", "bottom_wide", "black",
+         "shoes_sneakers", "white", None, "glasses_sun"),
+        ("wp_stars", "fl_cloud", [("neon", 1, 1), ("poster", 9, 1), ("tv", 5, 5), ("guitar", 0, 6),
+         ("fridge", 10, 5), ("sofa", 4, 9), ("dog", 9, 10)]),
+    ),
+}  # fmt: skip
+
+
 def die(res: httpx.Response) -> httpx.Response:
     if res.is_error:
         sys.exit(f"실패: {res.request.method} {res.request.url.path} → {res.status_code} {res.text[:200]}")
@@ -104,6 +131,14 @@ def main() -> None:
         ("minji_k", "haru_me", "열두 시에 정문에서 봐"),
     ]:
         die(who[h].post(f"/chats/{to}/messages", json={"body": text}))
+
+    for handle, (look, layout) in ROOMS.items():
+        die(who[handle].put("/me/character", json=dict(zip(LOOK_KEYS, look, strict=True))))
+        wallpaper, floor, items = layout
+        placed = [{"id": i, "x": x, "y": y} for i, x, y in items]
+        if handle == "haru_me":
+            placed += [{"id": "frame_s", "x": x, "y": 1, "photo_id": mine[n]} for n, x in ((3, 8), (4, 10))]
+        die(who[handle].put("/me/room", json={"wallpaper": wallpaper, "floor": floor, "items": placed}))
 
     print("예시 계정:", ", ".join(PEOPLE))
     print("비밀번호(모두 같음):", password)

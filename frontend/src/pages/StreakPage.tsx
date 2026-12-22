@@ -80,7 +80,7 @@ export function StreakPage() {
       <h1 className="streak-headline">{s ? (n === 0 ? "오늘 첫 사진을 남겨 보세요" : headline(n)) : ""}</h1>
       {s && <StreakWeek week={s.week} pop={rolled} />}
       {fresh.length > 0 && (
-        <p className="streak-gift" data-testid="streak-gift"><Icon name="gift" size={18} />새 아이템 {fresh.join(", ")}<Link className="text-link" to="/me/room" replace>방 꾸미러 가기</Link></p>
+        <p className="streak-gift" data-testid="streak-gift"><Icon name="gift" size={18} />새 아이템 {fresh.slice(0, 3).join(", ")}{fresh.length > 3 && ` 외 ${fresh.length - 3}개`}<Link className="text-link" to="/me/room/edit" replace>방 꾸미러 가기</Link></p>
       )}
       {ask === "ask" && (
         <button className="btn ghost wide remind" onClick={turnOn}><Icon name="bell" size={18} />매일 저녁 알려 드릴까요?</button>

@@ -184,7 +184,8 @@ img { display: block; }
 .dp-days .wd { text-align: center; font-size: 12px; font-weight: 700; color: var(--ink-2); padding-bottom: 2px; }
 .dp-days .wd.sun { color: var(--danger); }
 .dp-actions { margin-top: 14px; }
-.dp-actions .btn { flex: 1; min-height: 48px; font-size: 15px; }
+.dp-actions .btn { flex: 1; min-height: 48px; padding: 0 8px; font-size: 15px; white-space: nowrap; }
+.app:has(.date-picker) .fab { display: none; }
 
 /* ---------- 사진 크게 ---------- */
 .hero-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
@@ -453,7 +454,7 @@ video.hero-photo { object-fit: contain; background: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .recap-media { animation: none; } }
 
 /* ---------- 내 방 ---------- */
-.room { position: relative; width: 100%; aspect-ratio: 12 / 9; border-radius: 24px; overflow: hidden; background: #cdeee5; user-select: none; -webkit-user-select: none; }
+.room { position: relative; width: 100%; aspect-ratio: 12 / 13; border-radius: 24px; overflow: hidden; background: #d9f7ee; isolation: isolate; user-select: none; -webkit-user-select: none; }
 .room-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .room-item { position: absolute; padding: 0; margin: 0; border: 0; background: none; touch-action: none; cursor: grab; }
 .room-item:active { cursor: grabbing; }
@@ -461,21 +462,52 @@ video.hero-photo { object-fit: contain; background: var(--ink); }
 .pixel { display: block; width: 100%; height: 100%; }
 .pixel-missing { width: 100%; height: 100%; border: 2px dashed var(--ink-2); box-sizing: border-box; }
 .room-photo { position: absolute; object-fit: cover; image-rendering: auto; pointer-events: none; }
-.room-section { margin: 4px 0 18px; }
-.room-edit .room { margin-top: 4px; }
-.room-edit .btn.small { width: auto; min-height: 44px; padding: 0 20px; font-size: 15px; }
-.room-msg { margin: 8px 0 0; font-size: 14px; color: var(--cider-deep); font-weight: 700; }
-.room-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 10px; border-radius: 12px; background: var(--white); }
-.room-edit .chips.room-tabs { margin-top: 14px; }
-.room-progress { margin: 10px 0 6px; }
-.room-drawer { list-style: none; margin: 0; padding: 0 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
-.room-thing { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border: 1.5px solid var(--hair); border-radius: 12px; background: var(--white); font: inherit; font-size: 13px; color: var(--ink); }
+.room-home .room { margin: 0 auto; max-width: calc(70dvh * 12 / 13); }
+.room-hint { margin: 12px 0 0; text-align: center; }
+.room-doors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.room-doors .btn { padding: 0 10px; white-space: nowrap; }
+.walker { position: absolute; padding: 0; margin: 0; border: 0; background: none; transition: left .42s linear, top .42s linear; }
+.walker-say { position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; width: max-content; max-width: 190px; padding: 8px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.walker-say.start { left: 0; translate: 0 0; }
+.walker-say.end { left: auto; right: 0; translate: 0 0; }
+.room-door { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; padding: 0 16px 0 0; min-height: 72px; border-radius: 22px; background: var(--white); overflow: hidden; }
+.room-door-pic { flex: none; align-self: stretch; width: 84px; background: var(--pop); overflow: hidden; }
+.room-door-pic .character { width: 60px; height: auto; margin: 9px auto 0; }
+.room-door b { display: block; font: 400 18px/1.3 var(--jelly); }
+.room-door small { font-size: 13px; color: var(--ink-2); }
+
+/* 꾸미기·캐릭터: 위는 고정, 아래 서랍만 스크롤 */
+.screen.studio { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
+.studio > * { flex: none; }
+.studio .bar { margin-bottom: 8px; }
+.studio .btn.small { width: auto; min-height: 44px; padding: 0 20px; font-size: 15px; }
+.studio .room { margin: 0 auto; max-width: calc(48dvh * 12 / 13); }
+.studio .chips.room-tabs { margin-top: 12px; }
+.studio > .studio-drawer { flex: 1; min-height: 0; overflow-y: auto; margin: 10px -20px 0; padding: 2px 20px calc(24px + env(safe-area-inset-bottom)); }
+.stage { position: relative; display: flex; justify-content: center; align-items: flex-end; height: 32dvh; min-height: 170px; border-radius: 24px; background: linear-gradient(var(--cider-tint) 72%, #bfeadd 72%); }
+.stage-body { height: 88%; margin-bottom: 14px; aspect-ratio: 32 / 44; }
+.stage .pill { position: absolute; right: 12px; bottom: 12px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px -6px 10px; }
+.swatch { width: 44px; height: 44px; border: 6px solid var(--paper); border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(6, 48, 58, .18); }
+.swatch.on { outline: 3px solid var(--ink); outline-offset: -5px; }
+.room-msg { margin: 0 0 8px; font-size: 14px; color: var(--cider-deep); font-weight: 700; }
+.room-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 6px 6px 14px; border-radius: 16px; background: var(--white); }
+.room-actions .chip { background: var(--fill); padding: 0 12px; }
+.room-drawer { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.room-drawer li { display: flex; }
+.room-thing { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border: 2px solid transparent; border-radius: 16px; background: var(--white); font-size: 13px; }
 .room-thing.on { border-color: var(--cider-deep); background: var(--cider-tint); }
-.room-thing:disabled { opacity: .55; }
-.room-thing-pic { display: block; width: 56px; max-height: 56px; }
+.room-thing:disabled { background: var(--fill); cursor: default; }
+.room-thing:disabled .pixel { opacity: .5; }
+.room-thing-pic { display: block; width: 60px; height: 60px; }
+.part-pic { display: block; width: 68px; height: 68px; overflow: hidden; }
+.part-pic .character { width: 68px; height: auto; }
+.part-pic.top .character, .part-pic.bottom .character { translate: 0 -30%; }
+.part-pic.shoes .character { translate: 0 -28%; }
 .room-thing-name { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
-.room-lock { display: block; margin-top: 4px; font-size: 11px; color: var(--ink-2); text-align: center; }
-.room-picker { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--white); }
+.room-lock { font-size: 11px; line-height: 1.35; color: var(--ink-2); text-align: center; }
+.friend-unlock { width: 100%; border: 0; text-align: left; margin-top: 12px; }
+.room-picker { margin-top: 8px; max-height: 30dvh; overflow-y: auto; padding: 10px; border-radius: 12px; background: var(--white); }
 .room-picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
 .room-picker-grid button { padding: 0; border: 0; background: none; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
 .room-picker-grid img { width: 100%; height: 100%; object-fit: cover; }
@@ -488,7 +520,6 @@ video.hero-photo { object-fit: contain; background: var(--ink); }
 .recap-media { position: relative; }
 
 /* 프로필의 방 */
-.room-edit-link { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; margin-top: 10px; border-radius: 999px; background: var(--cider-tint); color: var(--cider-deep); font-weight: 700; font-size: 15px; }
 
 /* ---------- 이야기(친구들의 오늘) ---------- */
 .stories { margin: 0 0 10px; }
@@ -549,6 +580,7 @@ video.hero-photo { object-fit: contain; background: var(--ink); }
 @media (max-width: 350px) {
   .screen { padding-left: 16px; padding-right: 16px; }
   .actions { gap: 10px; }
+  .stage-body { translate: -52px 0; }
   .actions button { gap: 4px; }
   .auth .logo { font-size: 48px; }
   .auth .logo i { font-size: 74px; }

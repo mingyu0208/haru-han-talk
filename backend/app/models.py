@@ -235,8 +235,23 @@ class Room(Base):
     )
 
 
+class Character(Base):
+    """내 캐릭터가 입은 모양·색(id만). 검사는 app/room/character.py가 저장 전에 한다."""
+
+    __tablename__ = "characters"
+    __table_args__ = {"schema": SCHEMA}
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), primary_key=True
+    )
+    look: Mapped[dict] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class RoomUnlock(Base):
-    """한번 열린 방 아이템(다시 잠기지 않게)."""
+    """한번 열린 방 아이템·캐릭터 모양(다시 잠기지 않게)."""
 
     __tablename__ = "room_unlocks"
     __table_args__ = {"schema": SCHEMA}

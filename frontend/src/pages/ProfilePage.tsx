@@ -7,14 +7,14 @@ import { Icon } from "../components/Icon";
 import { Avatar, ErrorBox, Loading, MoreButton } from "../components/ui";
 import { shortDay } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
-import { RoomView } from "../room/RoomView";
+import { CharacterSprite } from "../room/CharacterSprite";
 import { CalendarView } from "./CalendarPage";
 
 const enc = encodeURIComponent;
-type Tab = "grid" | "cal" | "room";
+type Tab = "grid" | "cal";
 
 /**
- * 프로필("/me", "/u/:handle"): 위에 사진·이름·소개·숫자, 아래에 기록 격자·달력·방 탭.
+ * 프로필("/me", "/u/:handle"): 위에 사진·이름·소개·숫자, 아래에 방으로 들어가는 문과 기록 격자·달력 탭.
  * 비공개 계정이면 친구가 아닌 사람에게는 머리 부분만 보인다(기록은 서버가 막는다).
  */
 export function ProfilePage() {
@@ -24,7 +24,7 @@ export function ProfilePage() {
   const mine = handle === me.handle;
   const [sp, setSp] = useSearchParams();
   const raw = sp.get("tab");
-  const tab: Tab = raw === "cal" || raw === "room" ? raw : "grid";
+  const tab: Tab = raw === "cal" ? raw : "grid";
   const profile = useLoad(() => api.get<Profile>(`/users/${enc(handle)}`), [handle]);
   const p = profile.data;
 
@@ -43,14 +43,13 @@ export function ProfilePage() {
           <ProfileHead p={p} mine={mine} reload={profile.reload} />
           {p.can_view_posts ? (
             <>
+              <RoomDoor handle={handle} mine={mine} name={p.display_name} />
               <div className="segment" role="tablist" style={{ margin: "4px 0 18px" }}>
                 <button role="tab" aria-selected={tab === "grid"} className={tab === "grid" ? "on" : ""} onClick={() => setTab("grid")}>기록</button>
                 <button role="tab" aria-selected={tab === "cal"} className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>달력</button>
-                <button role="tab" aria-selected={tab === "room"} className={tab === "room" ? "on" : ""} onClick={() => setTab("room")}>방</button>
               </div>
               {tab === "grid" && <PhotoGrid handle={handle} mine={mine} />}
               {tab === "cal" && <CalendarView handle={handle} mine={mine} ownerName={p.display_name} />}
-              {tab === "room" && <RoomSection handle={handle} mine={mine} name={p.display_name} />}
             </>
           ) : (
             <div className="locked" data-testid="private-locked">
@@ -65,16 +64,16 @@ export function ProfilePage() {
   );
 }
 
-/** 프로필의 방 탭(보기 전용). 내 것이면 꾸미기로 가는 길 */
-function RoomSection({ handle, mine, name }: { handle: string; mine: boolean; name: string }) {
+/** 방으로 들어가는 문. 캐릭터가 있으면 얼굴을 내밀고 있다(방을 못 불러와도 문은 보인다) */
+function RoomDoor({ handle, mine, name }: { handle: string; mine: boolean; name: string }) {
   const room = useLoad(() => api.get<Room>(`/users/${enc(handle)}/room`), [handle]);
-  if (room.error) return <ErrorBox text={errorText(room.error)} onRetry={room.reload} />;
-  if (!room.data) return <Loading />;
+  const look = room.data?.character;
   return (
-    <section className="room-section">
-      <RoomView layout={room.data.layout} photos={room.data.photos} title={`${name}님의 방`} />
-      {mine && <Link className="room-edit-link" to="/me/room"><Icon name="pencil" size={16} />방 꾸미기</Link>}
-    </section>
+    <Link className="room-door" to={mine ? "/me/room" : `/u/${enc(handle)}/room`}>
+      <span className="room-door-pic" aria-hidden>{look && <CharacterSprite look={look} />}</span>
+      <span className="grow"><b>{mine ? "내 방" : `${name}님의 방`}</b><small>{mine ? (look ? "들어가서 꾸미기" : "내 캐릭터를 만들어 보세요") : "놀러 가기"}</small></span>
+      <Icon name="chevron-right" size={20} />
+    </Link>
   );
 }
 

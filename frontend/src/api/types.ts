@@ -132,10 +132,19 @@ export type RoomItemDef = {
   id: string; kind: RoomKind; name: string; w: number; h: number; flat: boolean;
   unlock: { best_streak?: number; posts?: number } | null; unlocked: boolean; unlocked_at: string | null;
 };
-export type RoomItems = { best_streak: number; posts: number; items: RoomItemDef[] };
+export type PartSlot = "hair" | "face" | "top" | "bottom" | "shoes" | "hat" | "glasses";
+export type PartDef = { id: string; slot: PartSlot; name: string; unlock: RoomItemDef["unlock"]; unlocked: boolean };
+/** friend: 친구가 있어 모두 열렸는지 */
+export type RoomItems = { best_streak: number; posts: number; friend: boolean; items: RoomItemDef[]; parts: PartDef[] };
+/** 캐릭터가 고른 모양·색의 id (backend/app/room/character.py) */
+export type Look = {
+  skin: string; hair: string; hair_color: string; face: string;
+  top: string; top_color: string; bottom: string; bottom_color: string; shoes: string; shoes_color: string;
+  hat: string | null; glasses: string | null;
+};
 export type RoomPlaced = { id: string; x: number; y: number; flip: boolean; photo_id: string | null };
 export type RoomLayout = { wallpaper: string; floor: string; items: RoomPlaced[] };
-export type Room = { layout: RoomLayout; photos: Record<string, string> };
+export type Room = { layout: RoomLayout; photos: Record<string, string>; character: Look | null };
 
 export type StoryScope = "all" | "following";
 export type StoryEntry = RecapItem & { published_at: string };

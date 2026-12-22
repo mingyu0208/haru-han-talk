@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { ListPhoto, Page, Room, RoomItemDef, RoomItems, RoomKind, RoomLayout } from "../api/types";
 import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
+import { LeaveDialog } from "../components/LeaveDialog";
 import { ErrorBox, Loading } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
-import { clampInto, firstFree, type PlaceKind } from "../room/geometry";
+import { clampInto, firstFree, GRID_W, type PlaceKind } from "../room/geometry";
 import { PixelSprite } from "../room/PixelSprite";
+import { FriendUnlock, lockText } from "../room/locks";
 import { RoomView } from "../room/RoomView";
 
 const enc = encodeURIComponent;
-const MAX_ITEMS = 30;
+const MAX_ITEMS = 40;
 const TABS: { kind: RoomKind; label: string }[] = [
   { kind: "furniture", label: "가구" },
   { kind: "wall", label: "벽 소품" },
@@ -20,17 +22,10 @@ const TABS: { kind: RoomKind; label: string }[] = [
   { kind: "floor", label: "바닥" },
 ];
 
-export function lockText(d: RoomItemDef, best: number, posts: number): string {
-  if (d.unlock?.best_streak) return `연속 ${d.unlock.best_streak}일 기록하면 열려요 (최고 ${best}일)`;
-  if (d.unlock?.posts) return `기록 ${d.unlock.posts}개를 올리면 열려요 (지금 ${posts}개)`;
-  return "";
-}
-
-/** 내 방 꾸미기(/me/room). 저장 버튼을 누르기 전에는 서버에 보내지 않는다. */
+/** 내 방 꾸미기(/me/room/edit). 저장 버튼을 누르기 전에는 서버에 보내지 않는다. */
 export function RoomEditPage() {
   const me = useMe();
   const nav = useNavigate();
-  const loc = useLocation();
   const defs = useLoad(() => api.get<RoomItems>("/me/room/items"), []);
   const saved = useLoad(() => api.get<Room>(`/users/${enc(me.handle)}/room`), [me.handle]);
   const [layout, setLayout] = useState<RoomLayout | null>(null);
@@ -38,7 +33,7 @@ export function RoomEditPage() {
   const [tab, setTab] = useState<RoomKind>("furniture");
   const [sel, setSel] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [msg, setMsg] = useState("");
   const roomBox = useRef<HTMLDivElement>(null);
@@ -75,7 +70,7 @@ export function RoomEditPage() {
     const item = layout.items[i];
     const d = byId.get(item.id);
     if (!d) return;
-    const cell = roomBox.current.getBoundingClientRect().width / 12;
+    const cell = roomBox.current.getBoundingClientRect().width / GRID_W;
     const sx = e.clientX, sy = e.clientY;
     const move = (ev: globalThis.PointerEvent) => {
       const p = clampInto(d.kind as PlaceKind, item.x + Math.round((ev.clientX - sx) / cell), item.y + Math.round((ev.clientY - sy) / cell), d.w, d.h);
@@ -105,21 +100,18 @@ export function RoomEditPage() {
     }
   }
 
-  function leave() {
-    if (loc.key === "default") nav("/me?tab=room", { replace: true });
-    else nav(-1);
-  }
+  const go = (to: string) => (dirty ? setLeaveTo(to) : nav(to, { replace: to === "/me/room" }));
 
   const chosen = sel !== null && layout ? layout.items[sel] : undefined;
   const chosenDef = chosen ? byId.get(chosen.id) : undefined;
   const list = (defs.data?.items ?? []).filter((d) => d.kind === tab);
   return (
-    <div className="screen bare room-edit">
+    <div className="screen bare studio room-edit">
       <div className="bar">
-        <button className="icon-btn" aria-label="뒤로" onClick={() => (dirty ? setAsking(true) : leave())}>
+        <button className="icon-btn" aria-label="뒤로" onClick={() => go("/me/room")}>
           <Icon name="chevron-left" size={26} />
         </button>
-        <p className="lead grow">내 방 꾸미기</p>
+        <h1 className="lead grow">방 꾸미기</h1>
         <button className="btn pop small" onClick={save} disabled={!layout}>저장</button>
       </div>
       {(defs.error || saved.error) && <ErrorBox text={errorText(defs.error ?? saved.error)} />}
@@ -154,7 +146,7 @@ export function RoomEditPage() {
               <button key={t.kind} role="tab" aria-selected={tab === t.kind} className={tab === t.kind ? "chip on" : "chip"} onClick={() => setTab(t.kind)}>{t.label}</button>
             ))}
           </div>
-          <p className="meta room-progress">최고 연속 {defs.data.best_streak}일, 기록 {defs.data.posts}개</p>
+          <div className="studio-drawer">
           <ul className="room-drawer">
             {list.map((d) => {
               const on = (d.kind === "wallpaper" || d.kind === "floor") && layout[d.kind] === d.id;
@@ -162,27 +154,20 @@ export function RoomEditPage() {
                 <li key={d.id}>
                   <button className={on ? "room-thing on" : "room-thing"} disabled={!d.unlocked} onClick={() => add(d)}
                     aria-label={`${d.name} ${d.kind === "wallpaper" || d.kind === "floor" ? "고르기" : "놓기"}`}>
-                    <span className="room-thing-pic" style={{ aspectRatio: `${d.w} / ${d.h}` }}><PixelSprite id={d.id} /></span>
-                    <span className="room-thing-name">{d.unlocked ? d.name : <><Icon name="lock" size={12} />{d.name}</>}</span>
+                    <span className="room-thing-pic"><PixelSprite id={d.id} /></span>
+                    <span className="room-thing-name">{!d.unlocked && <Icon name="lock" size={12} />}{d.name}</span>
+                    {!d.unlocked && <small className="room-lock">{lockText(d.unlock, defs.data!.best_streak, defs.data!.posts)}</small>}
                   </button>
-                  {!d.unlocked && <small className="room-lock">{lockText(d, defs.data!.best_streak, defs.data!.posts)}</small>}
                 </li>
               );
             })}
           </ul>
+          <FriendUnlock defs={defs.data} onGo={() => go("/friends")} />
+          </div>
         </>
       )}
 
-      {asking && (
-        <div className="room-dialog-back" onClick={() => setAsking(false)}>
-          <div className="room-dialog" role="dialog" aria-modal="true" aria-labelledby="leave-title" onClick={(e) => e.stopPropagation()}>
-            <p id="leave-title" className="lead">저장하지 않고 나갈까요?</p>
-            <p className="meta">바꾼 내용은 사라져요.</p>
-            <button className="btn pop wide" onClick={() => setAsking(false)}>계속 꾸미기</button>
-            <button className="btn ghost wide" onClick={leave}>나가기</button>
-          </div>
-        </div>
-      )}
+      {leaveTo && <LeaveDialog stay="계속 꾸미기" onStay={() => setLeaveTo(null)} onLeave={() => nav(leaveTo, { replace: true })} />}
     </div>
   );
 }

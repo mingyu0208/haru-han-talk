@@ -1,7 +1,7 @@
-// 방 판 칸 계산. 규칙은 서버(backend/app/room/catalog.py)와 같다: 12×9칸, 위 3줄 벽, 아래 6줄 바닥.
+// 방 판 칸 계산. 규칙은 서버(backend/app/room/catalog.py)와 같다: 12×13칸, 위 5줄 벽, 아래 8줄 바닥.
 export const GRID_W = 12;
-export const GRID_H = 9;
-export const WALL_ROWS = 3;
+export const GRID_H = 13;
+export const WALL_ROWS = 5;
 
 export type PlaceKind = "furniture" | "wall" | "frame";
 
@@ -47,4 +47,49 @@ export function firstFree(
     }
   }
   return best;
+}
+
+/** 캐릭터 크기(칸). 발이 닿는 맨 아랫줄만 자리를 차지한다 */
+export const CHAR_CELLS = { w: 2, h: 2.75 };
+
+export type Box = { x: number; y: number; w: number; h: number };
+export type Cell = { x: number; y: number };
+
+/** 캐릭터가 설 수 있는 칸(발의 왼쪽 칸). blocks = 가구가 차지한 칸(러그는 빼고) */
+export function standable(blocks: Box[]): Cell[] {
+  const out: Cell[] = [];
+  for (let y = WALL_ROWS; y < GRID_H; y++) {
+    for (let x = 0; x + CHAR_CELLS.w <= GRID_W; x++) {
+      if (!blocks.some((b) => x < b.x + b.w && x + CHAR_CELLS.w > b.x && y >= b.y && y < b.y + b.h)) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+/** 처음 서 있을 자리: 방 가운데 앞쪽에서 가장 가까운 빈 칸. 빈 칸이 없으면 맨 앞 가운데 */
+export function startCell(free: Cell[]): Cell {
+  const want = { x: 5, y: 10 };
+  const far = (c: Cell) => Math.hypot(c.x - want.x, c.y - want.y);
+  return free.reduce<Cell | null>((a, c) => (!a || far(c) < far(a) ? c : a), null) ?? { x: 5, y: GRID_H - 1 };
+}
+
+/** 빈 칸만 밟고 가는 가장 짧은 길(출발 칸 제외). 갈 수 없으면 빈 배열 */
+export function pathTo(from: Cell, to: Cell, free: Cell[]): Cell[] {
+  const key = (c: Cell) => `${c.x},${c.y}`;
+  const open = new Set(free.map(key));
+  const prev = new Map<string, Cell | null>([[key(from), null]]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    if (key(c) === key(to)) {
+      const path: Cell[] = [];
+      for (let p: Cell | null | undefined = c; p && key(p) !== key(from); p = prev.get(key(p))) path.unshift(p);
+      return path;
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = { x: c.x + dx, y: c.y + dy };
+      if (open.has(key(n)) && !prev.has(key(n))) { prev.set(key(n), c); queue.push(n); }
+    }
+  }
+  return [];
 }

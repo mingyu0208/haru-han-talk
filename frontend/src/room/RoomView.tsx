@@ -1,8 +1,8 @@
-import type { PointerEvent } from "react";
+import { useMemo, type PointerEvent, type ReactNode } from "react";
 import type { RoomLayout, RoomPlaced } from "../api/types";
-import { GRID_H, GRID_W, WALL_ROWS } from "./geometry";
+import { GRID_H, GRID_W, WALL_ROWS, type Box } from "./geometry";
 import { PatternFill, PixelSprite } from "./PixelSprite";
-import { ART_PX, SPRITES } from "./sprites";
+import { ART_PX, SPRITES } from "./sprites.gen";
 
 /** 아이템 크기(칸)는 그림에서 계산한다(남의 방을 볼 때도 목록 없이 그릴 수 있게) */
 export function sizeOf(id: string): { w: number; h: number } {
@@ -10,12 +10,19 @@ export function sizeOf(id: string): { w: number; h: number } {
   return s ? { w: s.rows[0].length / ART_PX, h: s.rows.length / ART_PX } : { w: 1, h: 1 };
 }
 
-/** 그리는 순서: 바닥에 까는 것(러그) → 벽 소품·액자 → 가구(아래 칸일수록 앞) */
+/** 캐릭터가 지나갈 수 없는 칸(러그·벽 소품 빼고) */
+export function blocksOf(layout: RoomLayout): Box[] {
+  return layout.items.filter((p) => p.y >= WALL_ROWS && !SPRITES[p.id]?.flat).map((p) => ({ x: p.x, y: p.y, ...sizeOf(p.id) }));
+}
+
+/** 앞뒤: 바닥에 까는 것(러그) → 벽 소품·액자 → 가구. 가구와 캐릭터는 아래 칸일수록 앞(3 + 맨 아랫줄) */
+const depth = (p: RoomPlaced) => (SPRITES[p.id]?.flat ? 1 : p.y < WALL_ROWS ? 2 : 2 + p.y + sizeOf(p.id).h);
+
+/** 그리는 순서(같은 깊이면 나중에 놓은 것이 앞) */
 function order(items: RoomPlaced[]): [RoomPlaced, number][] {
-  const rank = (p: RoomPlaced) => (SPRITES[p.id]?.flat ? 0 : p.y < WALL_ROWS ? 1 : 2);
   return items
     .map((p, i) => [p, i] as [RoomPlaced, number])
-    .sort(([a, ai], [b, bi]) => rank(a) - rank(b) || a.y + sizeOf(a.id).h - (b.y + sizeOf(b.id).h) || ai - bi);
+    .sort(([a, ai], [b, bi]) => depth(a) - depth(b) || ai - bi);
 }
 
 type Props = {
@@ -27,22 +34,27 @@ type Props = {
   names?: Record<string, string>;
   /** 꾸미기 화면: 아이템을 누르면(끌기 시작) 호출. i = layout.items 안의 번호 */
   onItemDown?: (i: number, e: PointerEvent<HTMLButtonElement>) => void;
+  /** 방 안의 캐릭터 등 아이템 위에 얹을 것 */
+  children?: ReactNode;
 };
 
-export function RoomView({ layout, photos, title, selected = null, names = {}, onItemDown }: Props) {
+export function RoomView({ layout, photos, title, selected = null, names = {}, onItemDown, children }: Props) {
   const W = GRID_W * ART_PX;
   const H = GRID_H * ART_PX;
   const wall = WALL_ROWS * ART_PX;
+  const items = useMemo(() => order(layout.items), [layout.items]);
   return (
-    <div className="room" data-testid="room" role="img" aria-label={title ?? "방"}>
+    <div className="room" data-testid="room" role="group" aria-label={title ?? "방"}>
       <svg className="room-bg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden>
         <PatternFill id={layout.wallpaper} x={0} y={0} w={W} h={wall} />
         <PatternFill id={layout.floor} x={0} y={wall} w={W} h={H - wall} />
-        <rect x={0} y={wall - 1} width={W} height={1} fill="#a0663a" />
+        <rect x={0} y={wall - 5} width={W} height={5} fill="#ffffff" />
+        <rect x={0} y={wall - 1} width={W} height={1} fill="#a9bfc4" />
+        <rect x={0} y={wall} width={W} height={3} fill="rgba(6,48,58,.12)" />
       </svg>
-      {order(layout.items).map(([p, i]) => {
+      {items.map(([p, i]) => {
         const { w, h } = sizeOf(p.id);
-        const style = { left: `${(p.x / GRID_W) * 100}%`, top: `${(p.y / GRID_H) * 100}%`, width: `${(w / GRID_W) * 100}%`, height: `${(h / GRID_H) * 100}%` };
+        const style = { left: `${(p.x / GRID_W) * 100}%`, top: `${(p.y / GRID_H) * 100}%`, width: `${(w / GRID_W) * 100}%`, height: `${(h / GRID_H) * 100}%`, zIndex: selected === i ? 45 : depth(p) };
         const photo = p.photo_id ? photos[p.photo_id] : undefined;
         const inset = SPRITES[p.id]?.photo;
         const inner = (
@@ -66,6 +78,7 @@ export function RoomView({ layout, photos, title, selected = null, names = {}, o
           <div key={i} className="room-item" style={style} data-testid={`room-item-${p.id}`}>{inner}</div>
         );
       })}
+      {children}
     </div>
   );
 }

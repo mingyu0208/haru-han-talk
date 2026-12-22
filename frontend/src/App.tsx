@@ -16,6 +16,8 @@ import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { StoriesPage } from "./pages/StoriesPage";
 import { AdminPage, AdminUserPage } from "./pages/AdminPage";
+import { CharacterPage } from "./pages/CharacterPage";
+import { RoomPage } from "./pages/RoomPage";
 import { RoomEditPage } from "./pages/RoomEditPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -80,7 +82,10 @@ export function App() {
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/admin/u/:handle" element={<AdminUserPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
-            <Route path="/me/room" element={<RoomEditPage />} />
+            <Route path="/me/room" element={<RoomPage />} />
+            <Route path="/me/room/edit" element={<RoomEditPage />} />
+            <Route path="/me/character" element={<CharacterPage />} />
+            <Route path="/u/:handle/room" element={<RoomPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
           <Route path="/privacy" element={<PrivacyPage />} />
