@@ -461,6 +461,7 @@
 | P-1 | 비밀번호가 새도 바꿀 방법이 없음 | `POST /auth/password`: 현재 비밀번호 확인, 가입과 같은 정책, 성공하면 모든 기기의 리프레시 토큰 폐기 후 이 기기에만 새로 발급 | `test_change_password_ends_other_sessions_and_keeps_this_one`, E2E |
 | P-2 | 훔친 액세스 토큰으로 비밀번호를 추측 | 회원당 15분에 5회, 틀리면 400 | `test_guessing_is_limited`, `test_wrong_current_password_400_and_nothing_changes` |
 | P-3 | 무엇이 저장되고 누가 보는지 회원이 모름 | `/privacy`에 코드로 확인한 사실만 적음(저장 항목, 운영자 열람, 백업 보관, 쿠키). 로그인 없이 열림 | E2E |
+| P-4 | 화면 모드 쿠키(`theme`)를 고쳐 화면에 무언가를 넣음 | 비밀이 아닌 값이라 스크립트가 읽는 쿠키를 쓰되 `light`·`dark`가 아니면 버림. 서버는 읽지 않음 | E2E |
 
 ### 남은 위험
 

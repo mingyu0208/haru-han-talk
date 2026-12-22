@@ -5,6 +5,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
+import { applyTheme, savedTheme } from "./lib/theme";
+
+applyTheme(savedTheme()); // 첫 화면을 그리기 전에
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

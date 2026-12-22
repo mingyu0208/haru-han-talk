@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Look, RoomLayout, RoomPlaced } from "../api/types";
 import { Icon } from "../components/Icon";
 import { anchorOf, blocksOf, boxOf, CHAR_CELLS, drawOrder, liftOf, onWall, outlineOf, project, VIEW, type Cell } from "./geometry";
 import { ItemSprite } from "./ItemSprite";
+import { itemAt, loadMask } from "./pick";
 import { SPRITES, UNIT, type Cut } from "./sprites.gen";
 import { usePanZoom } from "./usePanZoom";
 import { Walker } from "./Walker";
@@ -57,12 +58,24 @@ export function RoomView({ layout, photos, title, edit, walker, still = false }:
   const [at, setAt] = useState<Cell | null>(null);
   const grabbed = useRef(-1);
 
+  const blocks = useMemo(() => blocksOf(layout), [layout]);
+  const order = useMemo(
+    () => drawOrder(layout.items, walker && at ? { ...at, w: CHAR_CELLS, h: CHAR_CELLS } : undefined),
+    [layout.items, walker, at],
+  );
+  const editing = !!edit;
+  useEffect(() => { if (editing) loadMask(); }, [editing]);
+
   const scale = () => VIEW.w / (world.current?.getBoundingClientRect().width || VIEW.w);
   const { onPointerDown, moved, reset, zoom } = usePanZoom(box, cam, edit && {
     begin: (e) => {
+      // 눈에 보이는 가구를 먼저, 그림 사이 틈을 눌렀으면 윤곽으로
+      const r = world.current!.getBoundingClientRect();
+      const u = VIEW.w / r.width;
       const hit = (e.target as Element).closest<HTMLElement>("[data-i]");
-      if (!hit) return false;
-      grabbed.current = Number(hit.dataset.i);
+      const i = itemAt(layout.items, order, (e.clientX - r.left) * u, (e.clientY - r.top) * u) ?? (hit ? Number(hit.dataset.i) : null);
+      if (i === null) return false;
+      grabbed.current = i;
       edit.onSelect(grabbed.current);
       return true;
     },
@@ -85,11 +98,6 @@ export function RoomView({ layout, photos, title, edit, walker, still = false }:
     edit.onDrop(false);
   }
 
-  const blocks = useMemo(() => blocksOf(layout), [layout]);
-  const order = useMemo(
-    () => drawOrder(layout.items, walker && at ? { ...at, w: CHAR_CELLS, h: CHAR_CELLS } : undefined),
-    [layout.items, walker, at],
-  );
   const z = new Map(order.map((i, n) => [i, n + 1]));
 
   const bg = (id: string) => {

@@ -8,8 +8,9 @@ import { BackBar, ErrorBox, Loading, Section } from "../components/ui";
 import { errorText, useLoad } from "../lib/hooks";
 import { disablePush } from "../lib/push";
 import { WEAK_PASSWORD } from "../lib/password";
+import { savedTheme, saveTheme, type Theme } from "../lib/theme";
 
-/** 설정(내 프로필 오른쪽 위): 카테고리, 비밀번호, 개인정보 안내, 로그아웃, 계정 삭제. */
+/** 설정(내 프로필 오른쪽 위): 화면 모드, 카테고리, 비밀번호, 개인정보 안내, 로그아웃, 계정 삭제. */
 export function SettingsPage() {
   const me = useMe();
   const { logout } = useAuth();
@@ -18,6 +19,7 @@ export function SettingsPage() {
   return (
     <div className="screen bare">
       <BackBar><h1 className="lead">설정</h1></BackBar>
+      <ThemePicker />
       <Categories />
       {me.has_password && <PasswordForm handle={me.handle} />}
       <Section title="계정">
@@ -33,6 +35,22 @@ export function SettingsPage() {
       </Section>
       {bye && <WithdrawDialog onClose={() => setBye(false)} />}
     </div>
+  );
+}
+
+const THEMES: [Theme, string][] = [["auto", "기기 설정"], ["light", "라이트"], ["dark", "다크"]];
+
+function ThemePicker() {
+  const [theme, setTheme] = useState(savedTheme);
+  return (
+    <Section title="화면 모드">
+      <div className="segment" role="radiogroup" aria-label="화면 모드">
+        {THEMES.map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={theme === id} className={theme === id ? "on" : ""}
+            onClick={() => { saveTheme(id); setTheme(id); }}>{label}</button>
+        ))}
+      </div>
+    </Section>
   );
 }
 

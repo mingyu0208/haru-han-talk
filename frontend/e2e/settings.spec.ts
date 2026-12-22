@@ -84,3 +84,28 @@ test("개인정보 안내는 로그인 없이 열린다", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "개인정보 안내" })).toBeVisible();
   await expect(page.getByText("운영자는 관리 화면에서 회원의 기록을 볼 수 있어요")).toBeVisible();
 });
+
+test("화면 모드: 기기 설정을 따르고, 고르면 새로고침해도 유지되며, 이상한 쿠키 값은 무시한다", async ({ browser }) => {
+  const a = await newUser(browser, "e2etheme", "밤이");
+  const p = a.page;
+  const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const [light, dark] = ["rgb(255, 255, 255)", "rgb(18, 24, 29)"];
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.goto("/settings");
+  await expect.poll(bg).toBe(dark);
+  await p.getByRole("radio", { name: "라이트" }).click();
+  await expect.poll(bg).toBe(light);
+  await p.reload();
+  await expect(p.getByRole("radio", { name: "라이트" })).toHaveAttribute("aria-checked", "true");
+  expect(await bg()).toBe(light);
+  await p.emulateMedia({ colorScheme: "light" });
+  await p.getByRole("radio", { name: "다크" }).click();
+  await expect.poll(bg).toBe(dark);
+  await p.getByRole("radio", { name: "기기 설정" }).click();
+  await expect.poll(bg).toBe(light);
+  await p.evaluate(() => { document.cookie = "theme=\"><img src=x>; Path=/"; });
+  await p.reload();
+  await expect(p.getByRole("radio", { name: "기기 설정" })).toHaveAttribute("aria-checked", "true");
+  expect(await p.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
+  expect(a.problems).toEqual([]);
+});

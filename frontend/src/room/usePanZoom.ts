@@ -122,8 +122,9 @@ export function usePanZoom(box: RefObject<HTMLDivElement | null>, cam: RefObject
   }, [apply, box, rebase, reset]);
 
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest(".room-zoom")) return;
     const s = g.current;
+    if ((e.target as Element).closest(".room-zoom")) { s.far = false; return; } // 앞선 끌기 때문에 버튼 누르기가 막히지 않게
+    if (e.button !== 0) return;
     if (fingers.current.size >= 2) return;
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.current.size === 2) {

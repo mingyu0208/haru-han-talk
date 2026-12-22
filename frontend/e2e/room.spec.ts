@@ -24,16 +24,6 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
   const room = a.page.getByTestId("room");
   await expect(room).toBeVisible();
 
-  // 가구 놓기
-  await a.page.getByRole("tab", { name: "가구" }).click();
-  const beds = room.getByTestId("room-item-bed");
-  const before = await beds.count();
-  await a.page.getByRole("button", { name: "침대 놓기" }).click();
-  await expect(beds).toHaveCount(before + 1);
-  // 잠긴 아이템은 놓을 수 없다
-  await expect(a.page.getByRole("button", { name: "화분 놓기" })).toBeDisabled();
-  await expect(a.page.getByText(/연속 3일 \(최고/)).toBeVisible();
-
   // 끌어서 옮기기: 화면에서 왼쪽 위로 두 칸만큼 → x가 2 줄어든다
   const px = async () => (await a.page.getByTestId("room-world").boundingBox())!.width / 208;
   const drag = async (el: Locator, dx: number, dy: number) => {
@@ -57,6 +47,16 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
   await drag(chair, 16, 8);
   await expect(chair).toHaveAttribute("data-at", "7,3");
   await a.page.getByRole("button", { name: "처음 크기로" }).click();
+
+  // 가구 놓기
+  await a.page.getByRole("tab", { name: "가구" }).click();
+  const beds = room.getByTestId("room-item-bed");
+  const before = await beds.count();
+  await a.page.getByRole("button", { name: "침대 놓기" }).click();
+  await expect(beds).toHaveCount(before + 1);
+  // 잠긴 아이템은 놓을 수 없다
+  await expect(a.page.getByRole("button", { name: "화분 놓기" })).toBeDisabled();
+  await expect(a.page.getByText(/연속 3일 \(최고/)).toBeVisible();
 
   // 액자에 사진 걸기
   await a.page.getByRole("tab", { name: "액자" }).click();
@@ -145,7 +145,7 @@ test("내 캐릭터: 골라서 저장 → 방에서 만나고, 손님도 본다.
   expect(b.problems).toEqual([]);
 });
 
-test("방 둘러보기: 두 손가락으로 확대, 한 손가락으로 이동, 두 번 톡 하면 처음 크기", async ({ browser }) => {
+test("방 둘러보기: 두 손가락으로 확대, 한 손가락으로 이동, 두 번 톡으로 확대", async ({ browser }) => {
   const a = await newUser(browser, "e2eroom", "둘러봄");
   await a.page.goto("/me/room/edit");
   const room = a.page.getByTestId("room");
@@ -170,8 +170,14 @@ test("방 둘러보기: 두 손가락으로 확대, 한 손가락으로 이동, 
   expect(w1.width / w0.width).toBeLessThan(2.8);
   await expect(bed).toHaveAttribute("data-at", before!);
 
-  // 빈 곳을 한 손가락으로 끌면 이동
-  const corner: [number, number] = [r.x + 12, r.y + 12];
+  // 빈 곳(둘레에도 가구·버튼이 없는 점)을 한 손가락으로 끌면 이동
+  const corner = await room.evaluate((el): [number, number] => {
+    const b = el.getBoundingClientRect();
+    for (let y = b.top + 20; y < b.bottom - 60; y += 10)
+      for (let x = b.left + 20; x < b.right - 60; x += 10)
+        if ([[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]].every(([i, j]) => !document.elementFromPoint(x + i, y + j)?.closest("[data-i], button"))) return [x, y];
+    throw new Error("빈 곳이 없음");
+  });
   await touch("touchStart", corner);
   for (const d of [15, 30, 40]) await touch("touchMove", [corner[0] + d, corner[1] + d]);
   await touch("touchEnd");
@@ -179,6 +185,15 @@ test("방 둘러보기: 두 손가락으로 확대, 한 손가락으로 이동, 
   expect(Math.round(w2.x - w1.x)).toBe(40);
   expect(Math.round(w2.y - w1.y)).toBe(40);
 
+  // 이동한 직후에도 버튼이 눌린다
+  await a.page.getByRole("button", { name: "처음 크기로" }).click();
+  await expect.poll(async () => Math.round((await world.boundingBox())!.width)).toBe(Math.round(w0.width));
+
+  // 빈 곳을 두 번 톡 하면 커진다
+  const tap2 = async () => { for (let i = 0; i < 2; i++) { await touch("touchStart", [r.x + 24, r.y + 24]); await touch("touchEnd"); } };
+  await tap2();
+  await expect.poll(async () => (await world.boundingBox())!.width / w0.width).toBeGreaterThan(2);
+  await a.page.waitForTimeout(400);
   await a.page.getByRole("button", { name: "처음 크기로" }).click();
   await expect.poll(async () => Math.round((await world.boundingBox())!.width)).toBe(Math.round(w0.width));
   expect(a.problems).toEqual([]);

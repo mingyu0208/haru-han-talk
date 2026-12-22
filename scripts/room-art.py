@@ -8,7 +8,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-T = 16
 OUT = Path(__file__).resolve().parent.parent / "frontend/src/room"
 # 차분한 색. 윤곽선은 검정 대신 닿은 면과 같은 계열의 진한 색(EDGE). K=눈, Z=볼, f·a=벽지·바닥의 옅은 무늬
 COLORS = {
