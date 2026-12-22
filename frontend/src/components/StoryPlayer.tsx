@@ -134,13 +134,18 @@ function Slide({ item, paused }: { item: StoryItem; paused: boolean }) {
     if (paused) el.pause();
     else el.play().catch(() => {}); // 자동 재생이 막혀도 시간이 되면 넘어간다
   }, [paused]);
-  if (item.media_type === "video" && item.video_url) {
-    return (
-      <video ref={v} className="recap-media" src={item.video_url} poster={item.image_url} muted autoPlay playsInline
-        aria-label={item.label ?? "영상"} />
-    );
-  }
-  return <img className="recap-media" src={item.image_url} alt={item.label ?? "사진"} draggable={false} />;
+  return (
+    <>
+      {/* 화면과 비율이 달라 남는 자리는 같은 사진을 흐리게 깔아 채운다 */}
+      <img className="recap-back" src={item.image_url} alt="" aria-hidden draggable={false} />
+      {item.media_type === "video" && item.video_url ? (
+        <video ref={v} className="recap-media" src={item.video_url} poster={item.image_url} muted autoPlay playsInline
+          aria-label={item.label ?? "영상"} />
+      ) : (
+        <img className="recap-media" src={item.image_url} alt={item.label ?? "사진"} draggable={false} />
+      )}
+    </>
+  );
 }
 
 /** 다음 1장만 미리 받아 둔다(한꺼번에 받지 않게) */

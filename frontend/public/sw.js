@@ -1,7 +1,7 @@
 // 하루한톡! 서비스 워커: 앱 껍데기(HTML·JS·CSS·글꼴)만 캐시한다.
 // - /api/ 와 /haru-photos/(서명 URL 사진)는 절대 캐시하지 않는다: 로그아웃·권한 변경 뒤에도
 //   이전 사용자의 데이터나 비공개 사진이 기기에 남는 것을 막기 위해.
-const CACHE = "haru-shell-v1";
+const CACHE = "haru-shell-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

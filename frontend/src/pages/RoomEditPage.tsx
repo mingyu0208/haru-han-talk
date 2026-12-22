@@ -106,7 +106,7 @@ export function RoomEditPage() {
   }
 
   function leave() {
-    if (loc.key === "default") nav("/me", { replace: true });
+    if (loc.key === "default") nav("/me?tab=room", { replace: true });
     else nav(-1);
   }
 
@@ -154,7 +154,7 @@ export function RoomEditPage() {
               <button key={t.kind} role="tab" aria-selected={tab === t.kind} className={tab === t.kind ? "chip on" : "chip"} onClick={() => setTab(t.kind)}>{t.label}</button>
             ))}
           </div>
-          <p className="meta room-progress">🔥 최고 연속 {defs.data.best_streak}일 · 기록 {defs.data.posts}개</p>
+          <p className="meta room-progress">최고 연속 {defs.data.best_streak}일, 기록 {defs.data.posts}개</p>
           <ul className="room-drawer">
             {list.map((d) => {
               const on = (d.kind === "wallpaper" || d.kind === "floor") && layout[d.kind] === d.id;

@@ -217,7 +217,8 @@ export function UploadPage() {
           </button>
         </>
       ) : d && (
-        <>
+        // 저장하는 동안 적은 글이 사라지지 않게 통째로 잠근다. key: 다음 사진으로 가면 이름 칸에 다시 커서
+        <fieldset key={d.id} className="plain" disabled={busy}>
           <div className="compose-photo">
             <img className="hero-photo" src={d.thumb} alt={d.video ? "올린 영상의 첫 화면" : "올린 사진"} />
             {d.video && <span className="play-badge big" aria-hidden><Icon name="play" size={22} /></span>}
@@ -296,7 +297,7 @@ export function UploadPage() {
           <button className="btn pop" style={{ marginTop: 28 }} disabled={busy || !d.label.trim() || d.done} onClick={confirm}>
             {busy ? "저장하는 중…" : left > 1 ? "기록하고 다음 사진" : "기록하기"}
           </button>
-        </>
+        </fieldset>
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { RoomItems, Streak } from "../api/types";
+import { Icon } from "../components/Icon";
 import { StreakWeek } from "../components/StreakWeek";
 import { kstToday } from "../lib/date";
 import { enablePush, pushSupported, serverKey } from "../lib/push";
@@ -68,7 +69,7 @@ export function StreakPage() {
           {Array.from({ length: 20 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} />)}
         </div>
       )}
-      <div className={n > 0 ? "big-flame lit" : "big-flame"} aria-hidden>🔥</div>
+      <div className={n > 0 ? "big-flame lit" : "big-flame"} aria-hidden><Icon name="flame" size={64} filled /></div>
       <div className="roll" aria-live="polite">
         <span className={rolled ? "roll-track rolled" : "roll-track"}>
           <span aria-hidden={rolled}>{Math.max(0, n - 1)}</span>
@@ -79,10 +80,10 @@ export function StreakPage() {
       <h1 className="streak-headline">{s ? (n === 0 ? "오늘 첫 사진을 남겨 보세요" : headline(n)) : ""}</h1>
       {s && <StreakWeek week={s.week} pop={rolled} />}
       {fresh.length > 0 && (
-        <p className="streak-gift" data-testid="streak-gift">🎁 새 아이템: {fresh.join(", ")} <Link to="/me/room" replace>방 꾸미러 가기</Link></p>
+        <p className="streak-gift" data-testid="streak-gift"><Icon name="gift" size={18} />새 아이템 {fresh.join(", ")}<Link className="text-link" to="/me/room" replace>방 꾸미러 가기</Link></p>
       )}
       {ask === "ask" && (
-        <button className="btn ghost wide remind" onClick={turnOn}>🔔 매일 저녁 알려 드릴까요?</button>
+        <button className="btn ghost wide remind" onClick={turnOn}><Icon name="bell" size={18} />매일 저녁 알려 드릴까요?</button>
       )}
       {ask === "done" && <p className="remind-note" role="status">저녁 9시에 기록이 없으면 알려 드릴게요</p>}
       {ask === "denied" && <p className="remind-note" role="status">알림을 켜지 못했어요. 프로필 편집에서 다시 켤 수 있어요</p>}

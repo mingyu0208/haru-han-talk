@@ -34,13 +34,14 @@ async function adminUser(browser: Browser) {
 test("관리자: 회원 찾기 → 모든 기록 보기 → 열람 기록, 일반 회원에게는 메뉴가 없다", async ({ browser }) => {
   const m = await newUser(browser, "e2eadm", "관리대상");
   await postPrivate(m.page, "비밀 기록");
-  await m.page.goto("/me");
+  await m.page.goto("/settings");
+  await expect(m.page.getByRole("button", { name: "계정 삭제" })).toBeVisible();
   await expect(m.page.getByRole("link", { name: "관리" })).toHaveCount(0);
   await m.page.goto("/admin");
   await expect(m.page).not.toHaveURL(/\/admin/);
 
   const a = await adminUser(browser);
-  await a.page.goto("/me");
+  await a.page.goto("/settings");
   await a.page.getByRole("link", { name: "관리" }).click();
   await expect(a.page).toHaveURL(/\/admin$/);
   await expect(a.page.getByTestId("admin-summary")).toContainText("전체 회원");
@@ -63,7 +64,7 @@ test("관리자: 회원 찾기 → 모든 기록 보기 → 열람 기록, 일�
 
 test("회원 탈퇴: 비밀번호를 확인하고 지우면 다시 로그인할 수 없다", async ({ browser }) => {
   const u = await newUser(browser, "e2ebye", "떠나요");
-  await u.page.goto("/me/edit");
+  await u.page.goto("/settings");
   await u.page.getByRole("button", { name: "계정 삭제" }).click();
   const dlg = u.page.getByRole("dialog");
   await expect(dlg).toContainText("모든 기록과 사진이 지워져요");

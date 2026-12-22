@@ -5,7 +5,7 @@ import { VISIBILITY_LABEL, type Comment, type DayPhoto, type Page, type Photo, t
 import { useMe } from "../auth";
 import { Icon } from "../components/Icon";
 import { PhotoEditForm } from "../components/PhotoEditForm";
-import { Avatar, BackBar, ErrorBox, Loading } from "../components/ui";
+import { Avatar, BackBar, ErrorBox, Loading, MoreButton } from "../components/ui";
 import { formatDay, kstToday, relativeTime } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
@@ -58,7 +58,7 @@ export function DayPage() {
         {!mine && profile.data && <p className="meta" style={{ margin: 0 }}>{profile.data.display_name}님의 기록</p>}
       </BackBar>
       {day.loading && !day.data && <Loading />}
-      {day.error && <ErrorBox text={errorText(day.error)} />}
+      {day.error && <ErrorBox text={errorText(day.error)} onRetry={day.reload} />}
       {day.data && !photos.length && (
         canAdd ? (
           <div className="empty-day">
@@ -199,6 +199,7 @@ function Comments({ photo, mine, canInteract, me, onCount }: {
   const [list, setList] = useState<Comment[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false); // 두 번 눌러 같은 댓글이 두 개 달리지 않게
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -217,6 +218,8 @@ function Comments({ photo, mine, canInteract, me, onCount }: {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError("");
     try {
       const c = await api.post<Comment>(`/photos/${photo.id}/comments`, { body: text });
@@ -225,6 +228,8 @@ function Comments({ photo, mine, canInteract, me, onCount }: {
       onCount(photo.comment_count + 1);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 422 ? "댓글은 1~300자로 써 주세요." : errorText(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -243,7 +248,7 @@ function Comments({ photo, mine, canInteract, me, onCount }: {
       {list.length === 0 && !error && <p className="empty">{canInteract ? "첫 댓글을 남겨 보세요." : "아직 댓글이 없어요."}</p>}
       {list.map((c) => (
         <div key={c.id} className="comment" data-testid="comment">
-          <Avatar name={c.author.display_name} size="sm" />
+          <Avatar name={c.author.display_name} url={c.author.avatar_url} size="sm" />
           <div className="grow">
             <div className="row" style={{ gap: 6 }}>
               <b style={{ fontSize: 14 }}>{c.author.display_name}</b>
@@ -257,14 +262,14 @@ function Comments({ photo, mine, canInteract, me, onCount }: {
           )}
         </div>
       ))}
-      {next && <button className="link" onClick={more}>댓글 더 보기</button>}
+      {next && <MoreButton onMore={more}>댓글 더 보기</MoreButton>}
       {error && <p className="error" role="alert">{error}</p>}
       {canInteract && (
         <form className="composer" onSubmit={submit}>
           <div className="input grow">
             <input aria-label="댓글" placeholder="댓글 남기기 (300자까지)" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} required />
           </div>
-          <button className="pill" disabled={!text.trim()}>등록</button>
+          <button className="pill" disabled={busy || !text.trim()}>등록</button>
         </form>
       )}
     </section>

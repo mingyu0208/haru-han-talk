@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import { Wave } from "../components/Glass";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth";
 import { errorText } from "../lib/hooks";
@@ -46,9 +47,10 @@ export function SocialSignup() {
   if (expired) {
     return (
       <main className="auth">
+      <div className="auth-liquid" aria-hidden><Wave /></div>
         <p className="logo small" aria-hidden="true">하루한<i>톡!</i></p>
         <h1 className="display">다시 시작해 주세요</h1>
-        <p className="meta" style={{ fontSize: 15 }}>{error || "가입 시간이 지났어요. 로그인 화면에서 처음부터 다시 해 주세요."}</p>
+        <p className="auth-lead">{error || "가입 시간이 지났어요. 로그인 화면에서 처음부터 다시 해 주세요."}</p>
         <div className="foot"><Link to="/login" className="link">로그인 화면으로</Link></div>
       </main>
     );
@@ -56,9 +58,10 @@ export function SocialSignup() {
 
   return (
     <main className="auth">
+      <div className="auth-liquid" aria-hidden><Wave /></div>
       <p className="logo small" aria-hidden="true">하루한<i>톡!</i></p>
       <h1 className="display">거의 다 됐어요</h1>
-      <p className="meta" style={{ fontSize: 15 }}>
+      <p className="auth-lead">
         {provider ? `${NAME[provider] ?? provider} 계정을 확인했어요. ` : ""}친구가 나를 찾을 아이디와 이름을 정해 주세요.
       </p>
       <form onSubmit={submit}>
@@ -76,6 +79,7 @@ export function SocialSignup() {
           </div>
         </label>
         {error && <p className="error" role="alert">{error}</p>}
+        <p className="meta">가입하면 <Link to="/privacy" className="text-link">개인정보 안내</Link>에 적힌 대로 정보를 다루는 데 동의하게 돼요.</p>
         <button className="btn" disabled={busy || !provider}>{busy ? "가입하는 중…" : "가입 마치기"}</button>
       </form>
       <div className="foot"><Link to="/login" className="link">취소하고 돌아가기</Link></div>

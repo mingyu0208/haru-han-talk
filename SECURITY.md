@@ -58,7 +58,7 @@
 | 2-6 | Redis 장애 시 제한이 꺼진 채 로그인 허용 | Redis 오류면 로그인·가입을 503으로 거부(fail closed) | `test_login_fails_closed_when_redis_down`, `test_rate_limiter_fails_closed_when_redis_down` |
 | 2-7 | XSS로 리프레시 토큰 탈취 | 리프레시 토큰은 응답 본문에 없고 `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` 쿠키로만 전달 | `test_login_sets_secure_refresh_cookie`, `smoke-stage2.sh` 쿠키 속성 |
 | 2-8 | DB 유출 시 리프레시 토큰으로 세션 탈취 | DB에는 토큰의 SHA-256만 저장 | `test_login_sets_secure_refresh_cookie`, `test_refresh_token_is_random_and_hashed_with_sha256` |
-| 2-9 | 탈취된 리프레시 토큰 재사용 | 재발급마다 새 토큰으로 교체하고 옛 토큰 폐기. 폐기된 토큰이 다시 오면 **같은 가족(로그인 1회분) 전체 폐기**. 동시 요청은 행 잠금(`FOR UPDATE`)으로 직렬화 | `test_refresh_rotates_token`, `test_reused_refresh_token_revokes_whole_family`, `test_reuse_detection_does_not_touch_other_sessions`, `smoke-stage2.sh` |
+| 2-9 | 탈취된 리프레시 토큰 재사용 | 재발급마다 새 토큰으로 교체하고 옛 토큰 폐기. 폐기된 토큰이 다시 오면 **같은 가족(로그인 1회분) 전체 폐기**. 동시 요청은 행 잠금(`FOR UPDATE`)으로 직렬화. 예외: 교체된 지 10초 안의 재시도는 한 번 더 교체해 준다(아래 "재사용 허용 10초"). 로그아웃은 가족 전체를 폐기 | `test_refresh_rotates_token`, `test_reused_refresh_token_revokes_whole_family`, `test_reuse_detection_does_not_touch_other_sessions`, `test_lost_refresh_response_can_be_retried`, `test_theft_inside_grace_is_still_detected`, `test_logged_out_session_is_not_revived_by_grace`, `smoke-stage2.sh` |
 | 2-10 | CSRF로 재발급 요청 | SameSite=Strict + `X-Requested-With` 헤더 필수(다른 사이트의 폼은 이 헤더를 못 붙임) | `test_refresh_requires_x_requested_with`, `smoke-stage2.sh` "없으면 403" |
 | 2-11 | JWT 위조(`alg=none`, 다른 키, 다른 용도 토큰) | 알고리즘 HS256 고정, `exp`·`iat`·`sub` 필수, `typ=access` 확인 | `test_alg_none_token_rejected`, `test_token_signed_with_other_key_rejected`, `test_token_with_wrong_type_rejected`, `test_garbage_token_rejected` |
 | 2-12 | 만료·탈퇴 후 토큰 사용 | 액세스 15분, 리프레시 14일. 탈퇴(`deleted_at`) 사용자의 토큰은 만료 전이라도 401, 로그인 불가 | `test_expired_access_token_401`, `test_expired_refresh_token_401`, `test_access_token_of_deleted_user_401`, `test_deleted_user_cannot_login` |
@@ -228,7 +228,7 @@
 | 10-1 | XSS로 토큰 탈취 | access 토큰은 메모리에만(localStorage·sessionStorage 사용 안 함). refresh 토큰은 httpOnly·Secure 쿠키(경로 `/api/v1/auth`)라 스크립트가 읽지 못함 | E2E: 새로고침 후에도 로그인 유지 + 두 저장소 비어 있음 + `document.cookie`에 refresh 없음. `smoke-stage10.sh`: JS 번들에 저장소 사용 없음 |
 | 10-2 | 댓글·라벨·메모에 넣은 스크립트 실행 | 모두 React 텍스트로만 출력(innerHTML 계열 미사용). CSP `script-src 'self'`(인라인 스크립트 없음) + `require-trusted-types-for 'script'` | E2E: `<script>`·`<img onerror>` 댓글이 글자 그대로 보임, CSP·Trusted Types 위반 콘솔 메시지가 나오면 실패 |
 | 10-3 | refresh 엔드포인트 CSRF | refresh는 `X-Requested-With` 헤더 필수(서버 검사, 2단계) + SameSite 쿠키. 화면은 같은 출처에서만 호출 | `client.test.ts` (헤더 누락 시 실패) |
-| 10-4 | 401 폭주·무한 재시도 | refresh는 한 번에 하나만(single-flight), 요청당 재시도 1회, 실패하면 로그아웃 처리 | `client.test.ts` |
+| 10-4 | 401 폭주·무한 재시도 | refresh는 한 번에 하나만(single-flight, 탭끼리는 Web Locks), 요청당 재시도 1회. 서버가 401로 거절할 때만 로그아웃하고 연결 끊김·5xx·429는 "연결이 안 돼요" 화면에서 다시 시도 | `client.test.ts`, E2E `settings.spec.ts` |
 | 10-5 | 서비스 워커가 남의 사진·API 응답을 캐시해 로그아웃 뒤에도 남김 | SW는 `/api/`·`/haru-photos/`를 건너뜀. 캐시는 앱 껍데기(`/assets/`, 첫 화면)만 | `public/sw.js` 코드 검토 |
 | 10-6 | 클릭재킹·정보 노출 | `X-Frame-Options DENY`, `Referrer-Policy no-referrer`, nosniff, COOP, Permissions-Policy. 소스맵 배포 안 함, 이미지 `data:` URI 금지 | `smoke-stage10.sh` (16개 항목) |
 | 10-7 | 화면만 막고 서버는 허용 | 친구 아님·나만 보기 등은 화면에서 안내만 하고 판단은 서버가 함 | E2E: 친구 아닌 사람이 API로 직접 좋아요 → 403 |
@@ -414,7 +414,7 @@
 
 | 위험 | 이유 | 대응 계획 |
 |---|---|---|
-| 관리자가 모든 기록을 볼 수 있다는 사실을 회원이 모름 | 사용자 결정(혼자 테스트용) | 다른 사람이 실제로 쓰기 시작하면 안내 여부 다시 판단 |
+| 관리자가 모든 기록을 볼 수 있음 | 사용자 결정 | 처음 결정은 "따로 알리지 않음(혼자 테스트용)". 다른 사람이 쓰는 단계가 되어 2026-12-22 개인정보 안내(`/privacy`, 가입 화면에 연결)에 적음. 열람은 `admin_audit`에 남음 |
 | 소셜 로그인 전용 계정은 탈퇴 확인을 아이디 입력으로 함(아이디는 공개 정보라 토큰을 훔친 사람도 탈퇴시킬 수 있음, 보안 검토 지적) | 비밀번호가 없어 다시 확인할 수단이 없음. 공개 시험 서버는 소셜 로그인이 꺼져 있어 이런 계정이 생기지 않음 | **소셜 로그인을 켤 때(고정 주소 전환) 함께**: 탈퇴 직전 구글·카카오 로그인을 한 번 더 거쳐 받은 짧은 확인표로 바꾸기 |
 | 탈퇴 중 파일 삭제가 실패하면 고아 파일이 남음 | 계정 삭제를 먼저 끝내고 파일은 이어서 지움(로그 남김) | 기존 "저장소 고아 파일 정리 작업" 후속 과제와 함께 |
 
@@ -443,3 +443,32 @@
 - 위험: 무료 등급의 입력·출력은 Google 제품 개선에 쓰이고 사람이 검토할 수 있다. 다른 사용자의 사진을 보내면 제3자 제공 문제가 된다.
 - 결정: 무료 등급은 **개발자 본인 사진으로만** 사용. 실제 사용자 사진을 받기 전에 유료 등급·로컬 모델·동의 절차 중 하나로 전환.
 - 키는 서버 환경변수에만 둔다. 클라이언트는 AI API를 직접 호출하지 않는다.
+
+## 실제 사용자 준비 (2026-12-22)
+
+### 재사용 허용 10초 (2-9의 예외)
+
+문제: 재발급 응답이 도중에 끊기면(새로고침, 터널 끊김) 서버는 토큰을 교체했는데 브라우저에는 옛 쿠키가 남는다. 다음 요청이 "재사용"으로 보여 정상 사용자가 로그아웃됐다.
+
+- 교체된 지 10초 안이고 그 로그인에 살아 있는 토큰이 있으면, 살아 있던 토큰을 폐기하고 새 토큰 하나를 준다. 유효한 토큰은 언제나 하나다.
+- 공격자가 이 10초 안에 훔친 토큰을 쓰면 한 번은 통과한다. 하지만 진짜 사용자의 토큰이 폐기되므로 사용자가 다음에 재발급할 때 재사용으로 드러나 둘 다 끊긴다.
+- 줄어든 것: 10초 안에 쓴 도난 토큰은 즉시가 아니라 다음 재발급 때(보통 15분 안, 사용자가 앱을 쓰지 않으면 더 늦게) 탐지된다.
+- 로그아웃·비밀번호 변경·탐지로 끝난 로그인은 살아 있는 토큰이 없어 되살아나지 않는다.
+
+| # | 위협 | 대응 | 검증 |
+|---|---|---|---|
+| P-1 | 비밀번호가 새도 바꿀 방법이 없음 | `POST /auth/password`: 현재 비밀번호 확인, 가입과 같은 정책, 성공하면 모든 기기의 리프레시 토큰 폐기 후 이 기기에만 새로 발급 | `test_change_password_ends_other_sessions_and_keeps_this_one`, E2E |
+| P-2 | 훔친 액세스 토큰으로 비밀번호를 추측 | 회원당 15분에 5회, 틀리면 400 | `test_guessing_is_limited`, `test_wrong_current_password_400_and_nothing_changes` |
+| P-3 | 무엇이 저장되고 누가 보는지 회원이 모름 | `/privacy`에 코드로 확인한 사실만 적음(저장 항목, 운영자 열람, 백업 보관, 쿠키). 로그인 없이 열림 | E2E |
+
+### 남은 위험
+
+| 위험 | 이유 | 대응 계획 |
+|---|---|---|
+| 비밀번호를 바꿔도 다른 기기의 액세스 토큰은 최대 15분 유효 | 액세스 토큰은 서버에 저장하지 않음(JWT) | 만료를 짧게 유지 |
+| 비밀번호를 잊으면 찾을 수 없음 | 이메일을 받지 않음 | 받을지 정한 뒤 재설정 기능 |
+| 부적절한 기록을 신고할 수 없음(차단만 있음) | 2단계 계획 | 모르는 사람에게 널리 공개하기 전에 만들 것 |
+| 개인정보 안내에 운영자 연락처가 없음 | 운영자가 정해야 함 | 연락처를 정해 `/privacy`에 추가 |
+| 지운 기록의 이름·메모가 DB에 남음 | 기록 삭제는 표시만(파일은 즉시 삭제) | 안내에 적음. 일정 기간 뒤 완전 삭제 작업 검토 |
+| nginx 접속 기록(IP)의 보관 기간을 정하지 않음 | Docker 기본 로그 설정 | 로그 크기·기간 제한 설정 |
+| `/health/ready`가 업로드 불가를 못 잡음 | 저장소 연결만 확인. 저장소 볼륨 부족으로 업로드가 503이어도 정상으로 나옴 | 볼륨 크기를 1GB로 낮춰 원인은 고침(`infra/storage/entrypoint.sh`). 쓰기 점검 추가 검토 |

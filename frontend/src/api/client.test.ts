@@ -90,6 +90,55 @@ describe("API 클라이언트", () => {
     expect(lost).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["연결 끊김", () => { throw new TypeError("Failed to fetch"); }],
+    ["서버 재시작(502)", () => new Response("<html>502</html>", { status: 502 })],
+    ["횟수 제한(429)", () => json(429, { error: { code: "RATE_LIMITED", message: "잠시 후" } })],
+  ])("재발급이 잠깐 안 되는 것(%s)은 로그아웃이 아니다: 오류만 던지고 다음에 다시 시도한다", async (_name, temporary) => {
+    const lost = vi.fn();
+    const f = fakeFetch(
+      json(401, { error: { code: "UNAUTHORIZED" } }),
+      temporary as () => Response,
+      json(401, { error: { code: "UNAUTHORIZED" } }),
+      json(200, { access_token: "A2", expires_in: 900 }),
+      json(200, { ok: true }),
+    );
+    const c = createClient({ fetch: f.fn, onAuthLost: lost });
+    c.setToken("OLD");
+    await expect(c.get("/me")).rejects.not.toMatchObject({ status: 401 });
+    expect(lost).not.toHaveBeenCalled();
+    expect(await c.get("/me")).toEqual({ ok: true });
+  });
+
+  it("재발급은 잠금 안에서 한다(탭 두 개가 같은 쿠키로 동시에 재발급하지 않게)", async () => {
+    const order: string[] = [];
+    const lock = async <T,>(run: () => Promise<T>): Promise<T> => {
+      order.push("lock");
+      const r = await run();
+      order.push("unlock");
+      return r;
+    };
+    const f = fakeFetch(() => { order.push("fetch"); return json(200, { access_token: "A", expires_in: 900 }); });
+    const c = createClient({ fetch: f.fn, lock });
+    expect(await c.refresh()).toBe(true);
+    expect(order).toEqual(["lock", "fetch", "unlock"]);
+  });
+
+  it("비밀번호를 바꾸면 새 토큰을 쓰고, 액세스 토큰이 만료됐으면 재발급 후 다시 보낸다", async () => {
+    const f = fakeFetch(
+      json(401, { error: { code: "UNAUTHORIZED" } }),
+      json(200, { access_token: "A2", expires_in: 900 }),
+      json(200, { access_token: "A3", expires_in: 900 }),
+      json(200, {}),
+    );
+    const c = createClient({ fetch: f.fn });
+    c.setToken("OLD");
+    await c.changePassword("old", "new");
+    expect(f.calls.map((x) => x.url.replace("/api/v1", ""))).toEqual(["/auth/password", "/auth/refresh", "/auth/password"]);
+    await c.get("/me");
+    expect(header(f.calls[3], "Authorization")).toBe("Bearer A3");
+  });
+
   it("재발급 후 다시 401이면 더 반복하지 않는다(무한 루프 방지)", async () => {
     const f = fakeFetch(
       json(401, { error: { code: "UNAUTHORIZED" } }),

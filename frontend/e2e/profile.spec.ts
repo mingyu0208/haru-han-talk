@@ -65,7 +65,8 @@ test("프로필: 꾸미기(사진·소개) → 내 기록 격자 → 비공개�
   await b.page.getByTestId("profile-grid").getByRole("button").first().click();
   await expect(b.page.getByTestId("photo-label")).toHaveText("떡볶이");
 
-  // 내 프로필 안에서 로그아웃(한 번 더 확인)
+  // 설정에서 로그아웃(한 번 더 확인)
+  await a.page.getByRole("link", { name: "설정" }).click();
   await a.page.getByRole("button", { name: "로그아웃" }).click();
   await a.page.getByRole("button", { name: "정말 로그아웃" }).click();
   await expect(a.page).toHaveURL(/\/login$/);

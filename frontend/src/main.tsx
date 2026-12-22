@@ -1,4 +1,5 @@
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+import "@fontsource/bagel-fat-one/index.css"; // 제목용 글꼴(통통한 기포 느낌). 쓰는 글자 조각만 내려받는다
 import "./styles/app.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

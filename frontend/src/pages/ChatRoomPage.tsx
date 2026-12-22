@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import type { ChatMessage, Profile } from "../api/types";
 import { Icon } from "../components/Icon";
-import { BackBar, ErrorBox, Loading } from "../components/ui";
+import { Avatar, BackBar, ErrorBox, Loading, MoreButton } from "../components/ui";
 import { mergeMessages as merge } from "../lib/chat";
+import { formatDay, kstToday } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
 const POLL_MS = 3000;
+const dayOf = (m: ChatMessage) => kstToday(new Date(m.at));
 type Page = { messages: ChatMessage[]; can_send: boolean };
 
 /**
@@ -101,12 +103,14 @@ export function ChatRoomPage() {
   const lastMine = [...msgs].reverse().find((m) => m.mine);
   return (
     <div className="screen chat-room">
-      <BackBar><Link to={`/u/${enc(handle)}`} className="lead">{name}</Link></BackBar>
+      <BackBar><Link to={`/u/${enc(handle)}`} className="chat-peer"><Avatar name={name} url={profile.data?.avatar_url} size="sm" /><b className="lead">{name}</b></Link></BackBar>
       {!loaded && <Loading />}
-      {more && <button className="link" onClick={() => void older()}>이전 메시지 보기</button>}
+      {more && <MoreButton onMore={older}>이전 메시지 보기</MoreButton>}
       <div className="chat-msgs" aria-live="polite">
-        {msgs.map((m) => (
-          <div key={m.id} className={m.mine ? "bubble mine" : "bubble theirs"} data-testid={m.mine ? "bubble-mine" : "bubble-theirs"}>
+        {msgs.map((m, i) => (
+          <Fragment key={m.id}>
+          {dayOf(m) !== (i > 0 ? dayOf(msgs[i - 1]) : "") && <p className="chat-day">{formatDay(dayOf(m))}</p>}
+          <div className={m.mine ? "msg mine" : "msg theirs"} data-testid={m.mine ? "bubble-mine" : "bubble-theirs"}>
             {m.thumb_url && (
               <a href={m.image_url ?? m.thumb_url} target="_blank" rel="noopener noreferrer">
                 <img src={m.thumb_url} alt="보낸 사진" loading="lazy" />
@@ -115,8 +119,9 @@ export function ChatRoomPage() {
             {m.body && <span>{m.body}</span>}
             {m.mine && m.id === lastMine?.id && m.read && <small className="read">읽음</small>}
           </div>
+          </Fragment>
         ))}
-        {loaded && !msgs.length && !err && <p className="empty">첫 메시지를 보내 보세요.</p>}
+        {loaded && !msgs.length && !err && <p className="empty">{canSend ? "첫 메시지를 보내 보세요." : "아직 주고받은 메시지가 없어요."}</p>}
         <div ref={end} />
       </div>
       {err && <ErrorBox text={err} />}
@@ -130,7 +135,7 @@ export function ChatRoomPage() {
           </label>
           <input aria-label="메시지" placeholder="메시지 보내기" value={text} maxLength={1000}
             onChange={(e) => setText(e.target.value)} />
-          <button className="btn" disabled={busy || !text.trim()}>보내기</button>
+          <button className="send" aria-label="보내기" disabled={busy || !text.trim()}><Icon name="send" size={22} /></button>
         </form>
       )}
     </div>

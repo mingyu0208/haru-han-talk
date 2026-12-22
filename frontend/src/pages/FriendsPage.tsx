@@ -57,7 +57,7 @@ export function FriendsPage() {
   const reqs = requests.data?.requests ?? [];
   return (
     <div className="screen">
-      <BackBar>친구</BackBar>
+      <BackBar><h1 className="lead">친구</h1></BackBar>
       <form onSubmit={search} className="input" role="search">
         <Icon name="search" size={20} />
         <input aria-label="친구 아이디" placeholder="친구 아이디를 정확히 입력" autoCapitalize="none" value={q}
@@ -66,11 +66,11 @@ export function FriendsPage() {
       {searchMsg && <p className="meta" style={{ marginTop: 10 }}>{searchMsg}</p>}
       {found && (
         <div className="person" data-testid="search-result">
-          <Avatar name={found.display_name} />
+          <Avatar name={found.display_name} url={found.avatar_url} />
           <Link className="who" to={`/u/${enc(found.handle)}`}><b>{found.display_name}</b><span>@{found.handle}</span></Link>
           {found.relation.i_follow === "none" && <button className="pill" onClick={() => follow(found)}>팔로우 요청</button>}
-          {found.relation.i_follow === "pending" && <span className="pill soft">요청 보냄</span>}
-          {found.relation.i_follow === "accepted" && <span className="pill soft">팔로잉 중</span>}
+          {found.relation.i_follow === "pending" && <span className="state">요청 보냄</span>}
+          {found.relation.i_follow === "accepted" && <span className="state">팔로잉 중</span>}
         </div>
       )}
 
@@ -81,7 +81,7 @@ export function FriendsPage() {
           {requests.error && <ErrorBox text={errorText(requests.error)} />}
           {reqs.map((r) => (
             <div key={r.id} className="person" data-testid="request">
-              <Avatar name={r.display_name} />
+              <Avatar name={r.display_name} url={r.avatar_url} />
               <div className="who"><b>{r.display_name}</b><span>@{r.handle}</span></div>
               <button className="pill"
                 onClick={() => act(() => api.post(`/me/follow-requests/${r.id}/accept`), `${r.display_name}님의 요청을 수락했어요.`, [requests.reload, followers.reload])}>
@@ -106,7 +106,7 @@ export function FriendsPage() {
         {following.data?.users.length === 0 && <p className="empty">아직 팔로우한 친구가 없어요. 위에서 아이디로 찾아보세요.</p>}
         {following.data?.users.map((u) => (
           <Link key={u.handle} to={`/u/${enc(u.handle)}`} className="person" data-testid="following">
-            <Avatar name={u.display_name} />
+            <Avatar name={u.display_name} url={u.avatar_url} />
             <div className="who"><b>{u.display_name}</b><span>@{u.handle}</span></div>
             <Icon name="chevron-right" />
           </Link>
@@ -117,7 +117,7 @@ export function FriendsPage() {
         {followers.data?.users.length === 0 && <p className="empty">아직 나를 팔로우한 사람이 없어요.</p>}
         {followers.data?.users.map((u) => (
           <div key={u.handle} className="person">
-            <Avatar name={u.display_name} />
+            <Avatar name={u.display_name} url={u.avatar_url} />
             <Link className="who" to={`/u/${enc(u.handle)}`}><b>{u.display_name}</b><span>@{u.handle}</span></Link>
             <button className="link" onClick={() => act(() => api.del(`/me/followers/${enc(u.handle)}`), "팔로워에서 뺐어요.", [followers.reload])}>빼기</button>
           </div>
@@ -128,7 +128,7 @@ export function FriendsPage() {
         <Section title="차단한 사람">
           {blocks.data.users.map((u) => (
             <div key={u.handle} className="person">
-              <Avatar name={u.display_name} />
+              <Avatar name={u.display_name} url={u.avatar_url} />
               <div className="who"><b>{u.display_name}</b><span>@{u.handle}</span></div>
               <button className="link" onClick={() => act(() => api.del(`/users/${enc(u.handle)}/block`), "차단을 풀었어요.", [blocks.reload])}>차단 풀기</button>
             </div>

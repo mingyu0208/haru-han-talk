@@ -42,6 +42,14 @@
    docker compose down
    ```
 
+### 예시 화면 채우기 (개발용)
+
+회원 4명과 사진·친구·댓글·대화를 넣는다. localhost에만 실행되고, 비밀번호는 끝에 한 번 출력된다.
+
+```bash
+cd backend && uv run python ../scripts/seed-demo.py <사진 폴더>
+```
+
 ## 테스트
 
 단위 테스트 (컨테이너 없이 실행):

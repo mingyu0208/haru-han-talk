@@ -47,7 +47,7 @@ export function FeedPage() {
   return (
     <div className={reducedMotion() ? "recap-screen feed-screen calm" : "recap-screen feed-screen"}>
       {first.loading && <Loading />}
-      {first.error && <ErrorBox text={errorText(first.error)} />}
+      {first.error && <ErrorBox text={errorText(first.error)} onRetry={first.reload} />}
       {first.data && !posts.length && (
         <div className="recap-end"><p className="recap-big">아직 전체 공개된 기록이 없어요</p></div>
       )}

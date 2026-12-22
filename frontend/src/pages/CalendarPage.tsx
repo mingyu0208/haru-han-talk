@@ -4,11 +4,12 @@ import { api } from "../api/client";
 import type { CalendarDay, Category, Stories } from "../api/types";
 import { useMe } from "../auth";
 import { DatePicker } from "../components/DatePicker";
+import { Glass } from "../components/Glass";
 import { Icon } from "../components/Icon";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { StreakBadge } from "../components/StreakBadge";
 import { Avatar, ErrorBox, MeButton } from "../components/ui";
-import { addMonths, kstToday, monthOf } from "../lib/date";
+import { addMonths, kstToday, monthGrid, monthOf } from "../lib/date";
 import { errorText, useLoad } from "../lib/hooks";
 
 const enc = encodeURIComponent;
@@ -19,7 +20,6 @@ export function CalendarPage() {
   return (
     <div className="screen">
       <MyHeader />
-      <StreakBadge />
       <FriendStories />
       <CalendarView handle={me.handle} mine />
       <UploadFab />
@@ -72,7 +72,8 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
 
   const setMonth = (m: string) => setSp((p) => { const n = new URLSearchParams(p); n.set("month", m); return n; }, { replace: true });
   const [y, m] = month.split("-").map(Number);
-  const total = cal.data?.days.reduce((s, d) => s + d.count, 0) ?? 0;
+  const filled = cal.data?.days.length ?? 0; // 기록한 날 수 = 잔이 찬 높이
+  const inMonth = monthGrid(month).filter(Boolean).length;
 
   return (
     <>
@@ -110,18 +111,20 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
       )}
 
       {cal.error ? (
-        <ErrorBox text={errorText(cal.error)} />
+        <ErrorBox text={errorText(cal.error)} onRetry={cal.reload} />
       ) : (
         // 기록한 날은 그날 사진을 스토리처럼, 빈 날(내 달력)은 그날 화면으로(그날로 올리기)
-        <MonthCalendar month={month} days={cal.data?.days ?? []} openEmpty={mine}
-          onPick={(d) => nav(`/u/${enc(handle)}/${cal.data?.days.some((x) => x.date === d) ? "story" : "day"}/${d}`)} />
+        <Glass fill={filled / inMonth}>
+          <MonthCalendar month={month} days={cal.data?.days ?? []} openEmpty={mine}
+            onPick={(d) => nav(`/u/${enc(handle)}/${cal.data?.days.some((x) => x.date === d) ? "story" : "day"}/${d}`)} />
+          <p className="month-sum">
+            {cal.data && (filled
+              ? <><b>{inMonth}일 중 {filled}일</b>을 채웠어요</>
+              : mine ? "잔이 비어 있어요. 오른쪽 아래 + 로 첫 장을 올려 보세요." : "이번 달에 볼 수 있는 기록이 없어요.")}
+          </p>
+        </Glass>
       )}
 
-      <p className="meta month-sum">
-        {cal.data && (total
-          ? `이번 달 ${total}장을 기록했어요. 사진을 누르면 그날 기록이 넘어가요.`
-          : mine ? "아직 이번 달 기록이 없어요. 오른쪽 아래 + 로 첫 장을 올려 보세요." : "이번 달에 볼 수 있는 기록이 없어요.")}
-      </p>
       {!mine && (
         <p className="note"><Icon name="lock" size={14} />{ownerName ?? handle}님이 나만 보기로 둔 기록은 보이지 않아요</p>
       )}
@@ -131,8 +134,9 @@ export function CalendarView({ handle, mine, ownerName }: { handle: string; mine
 
 function MyHeader() {
   return (
-    <div className="bar">
+    <div className="bar home">
       <p className="wordmark grow">하루한<i>톡!</i></p>
+      <StreakBadge />
       <MeButton />
     </div>
   );

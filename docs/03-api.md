@@ -14,7 +14,8 @@
 | POST | `/auth/signup` | 회원가입 | 📏 IP당 시간당 5회 |
 | POST | `/auth/login` | 로그인 | 📏 아이디+IP당 분당 5회, 시간당 20회 + IP당 분당 30회, 시간당 100회 |
 | POST | `/auth/refresh` | 액세스 토큰 재발급 + 리프레시 교체 | 쿠키 + `X-Requested-With` 헤더 필수(CSRF 방어) |
-| POST | `/auth/logout` | 현재 리프레시 토큰 폐기 | 🔒 |
+| POST | `/auth/logout` | 이 기기 로그인의 리프레시 토큰 모두 폐기 | 🔒 |
+| POST | `/auth/password` | 비밀번호 바꾸기 `{current, new}`. 다른 기기 로그인은 모두 종료, 새 토큰 반환. 틀리면 400 `WRONG_PASSWORD` | 🔒 📏 회원당 15분에 5회 |
 
 ```jsonc
 // POST /auth/signup

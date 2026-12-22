@@ -1,6 +1,6 @@
 import { Navigate, Outlet, Route, Routes, useParams } from "react-router";
 import { AuthProvider, useAuth } from "./auth";
-import { Splash } from "./components/Splash";
+import { Offline, Splash } from "./components/Splash";
 import { TabBar } from "./components/TabBar";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CameraPage } from "./pages/CameraPage";
@@ -17,22 +17,26 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { StoriesPage } from "./pages/StoriesPage";
 import { AdminPage, AdminUserPage } from "./pages/AdminPage";
 import { RoomEditPage } from "./pages/RoomEditPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { Signup } from "./pages/Signup";
 import { SocialSignup } from "./pages/SocialSignup";
 import { StreakPage } from "./pages/StreakPage";
 import { UploadPage } from "./pages/UploadPage";
 
-/** 모든 화면은 로그인 필요(요구사항: 비로그인 접근 없음). 서버도 401로 막는다. */
+/** 개인정보 안내(/privacy)를 뺀 모든 화면은 로그인 필요(요구사항: 비로그인 접근 없음). 서버도 401로 막는다. */
 function RequireAuth() {
-  const { state } = useAuth();
+  const { state, retry } = useAuth();
   if (state.status === "loading") return <Splash />;
+  if (state.status === "offline") return <Offline onRetry={retry} />;
   if (state.status === "out") return <Navigate to="/login" replace />;
   return <Outlet />;
 }
 
 function GuestOnly() {
-  const { state } = useAuth();
+  const { state, retry } = useAuth();
   if (state.status === "loading") return <Splash />;
+  if (state.status === "offline") return <Offline onRetry={retry} />;
   if (state.status === "in") return <Navigate to="/" replace />;
   return <Outlet />;
 }
@@ -77,7 +81,9 @@ export function App() {
             <Route path="/admin/u/:handle" element={<AdminUserPage />} />
             <Route path="/me/edit" element={<ProfileEditPage />} />
             <Route path="/me/room" element={<RoomEditPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
           </Route>
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

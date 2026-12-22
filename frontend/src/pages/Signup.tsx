@@ -1,16 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import { Wave } from "../components/Glass";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth";
 import { SocialButtons } from "../components/SocialButtons";
 import { errorText } from "../lib/hooks";
-
-const WEAK: Record<string, string> = {
-  TOO_SHORT: "비밀번호는 10자 이상이어야 해요.",
-  TOO_LONG: "비밀번호는 72자까지 쓸 수 있어요.",
-  TOO_COMMON: "너무 흔한 비밀번호예요. 다른 걸로 정해 주세요.",
-  CONTAINS_HANDLE: "비밀번호에 아이디를 넣을 수 없어요.",
-};
+import { WEAK_PASSWORD } from "../lib/password";
 
 export function Signup() {
   const { login } = useAuth();
@@ -29,7 +24,7 @@ export function Signup() {
       await login(handle, password);
     } catch (err) {
       if (err instanceof ApiError && err.code === "WEAK_PASSWORD") {
-        setError(WEAK[String(err.detail.reason)] ?? err.message);
+        setError(WEAK_PASSWORD[String(err.detail.reason)] ?? err.message);
       } else if (err instanceof ApiError && err.status === 422) {
         setError("아이디는 영문 소문자·숫자·밑줄(_)로 4~20자예요.");
       } else setError(errorText(err));
@@ -40,9 +35,10 @@ export function Signup() {
 
   return (
     <main className="auth">
+      <div className="auth-liquid" aria-hidden><Wave /></div>
       <p className="logo small" aria-hidden="true">하루한<i>톡!</i></p>
       <h1 className="display">반가워요</h1>
-      <p className="meta" style={{ fontSize: 15 }}>친구가 나를 찾을 아이디와 이름을 정해 주세요.</p>
+      <p className="auth-lead">친구가 나를 찾을 아이디와 이름을 정해 주세요.</p>
       <form onSubmit={submit}>
         <label className="field">
           <span className="label">아이디 (영문 소문자, 숫자, _ 4~20자)</span>
@@ -65,6 +61,7 @@ export function Signup() {
           </div>
         </label>
         {error && <p className="error" role="alert">{error}</p>}
+        <p className="meta">가입하면 <Link to="/privacy" className="text-link">개인정보 안내</Link>에 적힌 대로 정보를 다루는 데 동의하게 돼요.</p>
         <button className="btn" disabled={busy}>{busy ? "가입하는 중…" : "가입하기"}</button>
       </form>
       <SocialButtons />

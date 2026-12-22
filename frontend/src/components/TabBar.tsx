@@ -3,7 +3,7 @@ import { NavLink, useLocation } from "react-router";
 import { api } from "../api/client";
 import { Icon } from "./Icon";
 
-/** 화면 아래 떠 있는 유리 바. 글자 없이 아이콘만(이름은 aria-label로). 올리기는 달력 화면의 + 버튼. */
+/** 화면 아래 떠 있는 흰 알약 줄. 글자 없이 아이콘만(이름은 aria-label로). 올리기는 달력 화면의 + 버튼. */
 export function TabBar() {
   const loc = useLocation();
   const [unread, setUnread] = useState(0);

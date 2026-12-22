@@ -16,7 +16,7 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
   const a = await newUser(browser, "e2eroom", "방주인");
   await postPublic(a.page, "바다");
 
-  await a.page.goto("/me");
+  await a.page.goto("/me?tab=room");
   await expect(a.page.getByTestId("room")).toBeVisible();
   await a.page.getByRole("link", { name: "방 꾸미기" }).click();
   await expect(a.page).toHaveURL(/\/me\/room$/);
@@ -55,12 +55,12 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
   await expect(a.page.getByRole("status")).toContainText("저장했어요");
 
   // 저장 후 프로필에서 그대로 보인다
-  await a.page.goto("/me");
+  await a.page.goto("/me?tab=room");
   await expect(a.page.getByTestId("room").getByTestId("room-item-frame_s").locator("img")).toHaveCount(1);
 
   // 다른 사람이 공개 계정의 방을 본다(전체 공개 사진이라 액자도 보임)
   const b = await newUser(browser, "e2eroom", "손님");
-  await b.page.goto(`/u/${a.handle}`);
+  await b.page.goto(`/u/${a.handle}?tab=room`);
   await expect(b.page.getByTestId("room")).toBeVisible();
   await expect(b.page.getByTestId("room").getByTestId("room-item-frame_s").locator("img")).toHaveCount(1);
   await expect(b.page.getByRole("link", { name: "방 꾸미기" })).toHaveCount(0);
@@ -70,7 +70,7 @@ test("내 방 꾸미기: 가구 놓고 옮기기, 액자에 사진, 저장 → �
 
 test("저장하지 않고 나가면 화면 안에서 한 번 묻는다", async ({ browser }) => {
   const a = await newUser(browser, "e2eroom", "깜빡");
-  await a.page.goto("/me");
+  await a.page.goto("/me?tab=room");
   await a.page.getByRole("link", { name: "방 꾸미기" }).click();
   await a.page.getByRole("tab", { name: "가구" }).click();
   await a.page.getByRole("button", { name: "의자 놓기" }).click();
@@ -80,6 +80,6 @@ test("저장하지 않고 나가면 화면 안에서 한 번 묻는다", async (
   await expect(a.page).toHaveURL(/\/me\/room$/);
   await a.page.getByRole("button", { name: "뒤로" }).click();
   await a.page.getByRole("button", { name: "나가기" }).click();
-  await expect(a.page).toHaveURL(/\/me$/);
+  await expect(a.page).toHaveURL(/\/me\?tab=room$/);
   expect(a.problems).toEqual([]);
 });

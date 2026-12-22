@@ -22,7 +22,7 @@ export function ChatsPage() {
     <div className="screen">
       <div className="bar"><h1 className="display grow">대화</h1></div>
       {list.loading && !list.data && <Loading />}
-      {list.error && <ErrorBox text={errorText(list.error)} />}
+      {list.error && <ErrorBox text={errorText(list.error)} onRetry={list.reload} />}
       {list.data && !chats.length && (
         <p className="empty">서로 팔로우한 친구와 대화할 수 있어요. 프로필의 친구 찾기에서 친구를 찾아보세요.</p>
       )}

@@ -10,7 +10,7 @@ async function postOne(page: Page, label: string) {
   await page.getByRole("button", { name: "기록하기" }).click();
 }
 
-test("그날 첫 기록 → 축하 화면(1일) → 확인 → 원래 화면(달력)과 🔥 배지", async ({ browser }) => {
+test("그날 첫 기록 → 축하 화면(1일) → 확인 → 원래 화면(달력)과 연속 기록 배지", async ({ browser }) => {
   const a = await newUser(browser, "e2es", "불꽃");
   await expect(a.page.getByTestId("streak-badge")).toContainText("오늘 올리면 1일째");
   await postOne(a.page, "첫 사진");
